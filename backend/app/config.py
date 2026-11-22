@@ -188,6 +188,30 @@ class Settings(BaseSettings):
 
     groq_timeout_seconds: int = 60
 
+    # ------------------------------------------------------------------
+    # Step 14: Semgrep security scanning
+    # ------------------------------------------------------------------
+    # Absolute path to the semgrep executable. Left empty, the service looks
+    # for the project's isolated venv first and then PATH. Semgrep is NOT
+    # installed into the backend venv on purpose: it requires newer starlette
+    # and pydantic than FastAPI 0.115 accepts, and installing it there breaks
+    # the API with "Router.__init__() got an unexpected keyword argument".
+    semgrep_path: str = ""
+
+    # Registry rulesets. These are the free, open rulesets Semgrep ships; the
+    # scan downloads them on first use and caches them.
+    semgrep_configs: str = "p/security-audit,p/owasp-top-ten,p/secrets"
+
+    # A 86-file scan with three rulesets measured ~67s, so this is generous.
+    # The scan runs in a threadpool, but a runaway process still has to die.
+    semgrep_timeout_seconds: int = 600
+
+    # Semgrep defaults to scanning only files tracked by git. Our clones have
+    # their .git directory deleted after cloning, so without this the scan
+    # reports "Nothing to scan" and zero findings - which looks like a clean
+    # bill of health.
+    semgrep_no_git_ignore: bool = True
+
     # How many chunks to feed the model. Slightly more than the search default:
     # extra context helps the answer, and the model ignores weak chunks better
     # than a human skimming search results would.

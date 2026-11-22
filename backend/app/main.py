@@ -18,6 +18,7 @@ from app.api.routes import (
     generate,
     repository,
     search,
+    security,
     vectorstore,
 )
 from app.config import get_settings
@@ -127,6 +128,7 @@ app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(analytics.router)
 app.include_router(generate.router)
+app.include_router(security.router)
 
 
 @app.get("/health", tags=["meta"])

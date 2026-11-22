@@ -131,6 +131,28 @@ export const generateReadme = ({ repositoryId }) =>
     body: { repository_id: repositoryId },
   });
 
+// -------------------------------------------------------------- security
+// Semgrep scanning. Separate from the health checks in lib/risk.js: those are
+// computed in the browser, these shell out to a real static analyser.
+export const getSecurityStatus = () => request("/api/security/status");
+
+export const getLatestSecurityScan = (repositoryId) =>
+  request(
+    `/api/security/latest?repository_id=${encodeURIComponent(repositoryId)}`
+  );
+
+export const getSecurityHistory = (repositoryId) =>
+  request(
+    `/api/security/history?repository_id=${encodeURIComponent(repositoryId)}`
+  );
+
+// Minutes, not seconds, on a large repository - the caller must show progress.
+export const runSecurityScan = ({ repositoryId }) =>
+  request("/api/security/scan", {
+    method: "POST",
+    body: { repository_id: repositoryId },
+  });
+
 // ------------------------------------------------------------- analytics
 export const getAnalytics = () => request("/api/analytics/overview");
 

@@ -506,6 +506,88 @@ class GenerateReadmeResponse(BaseModel):
 
 
 # ----------------------------------------------------------------------
+# Step 14: Semgrep security scanning
+# ----------------------------------------------------------------------
+class SecurityFindingResponse(BaseModel):
+    check_id: str
+    category: str
+    severity: str = Field(..., description="high | medium | low")
+    file_path: str
+    start_line: int
+    end_line: int
+    message: str
+    recommendation: str = Field(
+        "", description="Semgrep's suggested replacement, when the rule has one."
+    )
+    cwe: str = ""
+    owasp: str = ""
+    confidence: str = Field(
+        "", description="Semgrep's own confidence: high, medium or low."
+    )
+    fingerprint: str = ""
+    code_snippet: str = ""
+
+
+class SecurityScanResponse(BaseModel):
+    """One scan. `status` is 'completed' or 'failed' - never silently empty."""
+
+    id: str
+    repository_id: str
+    status: str
+    started_at: str
+    finished_at: str
+    duration_ms: float
+    files_scanned: int = Field(
+        ...,
+        description=(
+            "Zero means nothing was analysed, which is NOT the same as a clean "
+            "result. The UI must say so."
+        ),
+    )
+    rules_matched: int
+    total_findings: int
+    severity_counts: dict[str, int] = Field(default_factory=dict)
+    category_counts: dict[str, int] = Field(default_factory=dict)
+    semgrep_version: str = ""
+    configs: str = ""
+    partial_errors: list[str] = Field(default_factory=list)
+    error_message: str | None = None
+    findings: list[SecurityFindingResponse] = Field(default_factory=list)
+
+
+class SecurityScanRequest(BaseModel):
+    repository_id: str = Field(..., description="Id returned by /analyze.")
+
+
+class SecurityHistoryEntry(BaseModel):
+    id: str
+    status: str
+    finished_at: str
+    duration_ms: float
+    files_scanned: int
+    total_findings: int
+    severity_counts: dict[str, int] = Field(default_factory=dict)
+    error_message: str | None = None
+
+
+class SecurityHistoryResponse(BaseModel):
+    repository_id: str
+    count: int
+    scans: list[SecurityHistoryEntry] = Field(default_factory=list)
+
+
+class SecurityStatusResponse(BaseModel):
+    """Whether a scan can run at all, so the UI can explain itself up front."""
+
+    installed: bool
+    path: str = ""
+    version: str = ""
+    configs: str = ""
+    categories: list[str] = Field(default_factory=list)
+    install_hint: str = ""
+
+
+# ----------------------------------------------------------------------
 # Errors
 # ----------------------------------------------------------------------
 class ErrorResponse(BaseModel):

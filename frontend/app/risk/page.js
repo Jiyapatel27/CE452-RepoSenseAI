@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { shortName, useRepo } from "@/components/RepoContext";
+import SecurityScan from "@/components/SecurityScan";
 import { RadialMeter } from "@/components/charts";
 import {
   Badge,
@@ -130,8 +131,8 @@ export default function RiskPage() {
         title="Risk Analysis"
         subtitle={
           currentRepo
-            ? `Health checks for ${shortName(currentRepo)}, measured from the files on disk.`
-            : "Health checks measured from the files on disk."
+            ? `Health checks and a security scan for ${shortName(currentRepo)}.`
+            : "Repository health checks and a Semgrep security scan."
         }
         actions={
           <Button
@@ -176,6 +177,12 @@ export default function RiskPage() {
           </p>
         </>
       )}
+
+      {/* A separate concern from the checks above: those are instant rules
+          about project hygiene, this shells out to a static analyser. It is
+          rendered outside the `checks` guard so a slow or failed health pass
+          does not hide it. */}
+      {currentRepo && <SecurityScan repositoryId={currentRepo} />}
     </div>
   );
 }
