@@ -478,6 +478,34 @@ class AnalyticsOverviewResponse(BaseModel):
 
 
 # ----------------------------------------------------------------------
+# Phase 5: README generation
+# ----------------------------------------------------------------------
+class GenerateReadmeRequest(BaseModel):
+    repository_id: str = Field(..., description="Id returned by /analyze.")
+
+
+class GenerateReadmeResponse(BaseModel):
+    repository_id: str
+    markdown: str = Field(..., description="The generated README.md content.")
+    model: str
+    elapsed_ms: float
+    truncated: bool = Field(
+        False,
+        description="True when the model hit the token limit mid-document.",
+    )
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    evidence: dict = Field(
+        default_factory=dict,
+        description=(
+            "What the draft was based on - file counts, manifests read, entry "
+            "points, and whether a README already existed. Lets the UI show "
+            "the reader the basis for the text instead of asking for trust."
+        ),
+    )
+
+
+# ----------------------------------------------------------------------
 # Errors
 # ----------------------------------------------------------------------
 class ErrorResponse(BaseModel):

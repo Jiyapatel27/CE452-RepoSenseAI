@@ -15,6 +15,7 @@ from app.api.routes import (
     chat,
     conversations,
     embeddings,
+    generate,
     repository,
     search,
     vectorstore,
@@ -125,6 +126,7 @@ app.include_router(search.router)
 app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(analytics.router)
+app.include_router(generate.router)
 
 
 @app.get("/health", tags=["meta"])

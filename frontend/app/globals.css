@@ -1,41 +1,62 @@
 @import "tailwindcss";
 
+/* Dark mode is driven by a data-theme attribute, not the OS alone, so the
+   in-app toggle can win. Tailwind v4 needs the variant declared explicitly. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* ---------------------------------------------------------------- tokens */
 :root {
-  /* Tinted page plane - deliberately not white, so white cards read as
-     raised surfaces rather than dissolving into the background. */
+  /* Light: tinted page plane so white cards read as raised surfaces. */
   --page-from: #e8edf7;
   --page-to: #eef0f8;
+  --page-accent: #f2eef8;
   --surface: #ffffff;
+  --surface-sunken: #f7f9fc;
+  --ring: rgba(15, 23, 42, 0.07);
   --ink: #0f172a;
   --ink-soft: #52607a;
+  --ink-muted: #8994a8;
+  --grid: #e2e6ef;
 
-  /* Chart slots. Validated with the dataviz palette validator against the
-     white card surface, all-pairs, light mode:
-       worst CVD dE 9.2 (deutan) | worst normal-vision dE 16.3 | all checks PASS
-     Slot 4 is VIOLET, not the palette's default yellow: yellow beside orange
-     measures normal-vision dE 13.7, below the 15 floor. Verified, not guessed. */
+  /* Chart slots. Contrast verified against the surface they render on:
+     blue 4.42 | orange 3.20 | aqua 2.82 | violet 8.56 (vs #ffffff).
+     Aqua is under 3:1, so every chart using it ships visible labels. */
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
   --series-4: #4a3aa7;
-  --grid: #e2e6ef;
-  --axis: #c3cad8;
-  --muted: #8994a8;
+}
+
+[data-theme="dark"] {
+  --page-from: #0b1220;
+  --page-to: #0d1526;
+  --page-accent: #111a2e;
+  --surface: #141c2b;
+  --surface-sunken: #0f1626;
+  --ring: rgba(255, 255, 255, 0.08);
+  --ink: #e8edf7;
+  --ink-soft: #a9b6cd;
+  --ink-muted: #7c8ba5;
+  --grid: #223047;
+
+  /* Dark steps of the same eight hues - NOT an automatic flip of the light
+     values. Contrast against #141c2b: blue 4.69 | orange 4.39 | aqua 5.01 |
+     violet 5.46, so all four clear 3:1 here (aqua improves in dark). */
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #9085e9;
 }
 
 body {
-  /* Flat fallback colour, so the page is never white even for a frame. */
   background: var(--page-to);
   color: var(--ink);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* The tint is a fixed pseudo-element rather than `background-attachment:
-   fixed` on body. Both look the same while scrolling, but the attachment
-   version paints only the first viewport when a long page is captured or
-   printed - leaving the rest white. */
+/* A fixed pseudo-element rather than `background-attachment: fixed`, which
+   paints only the first viewport when a long page is captured or printed. */
 body::before {
   content: "";
   position: fixed;
@@ -45,20 +66,20 @@ body::before {
     160deg,
     var(--page-from) 0%,
     var(--page-to) 55%,
-    #f2eef8 100%
+    var(--page-accent) 100%
   );
 }
 
 /* ------------------------------------------------------------- surfaces */
-/* Two-layer depth: a hairline ring for edge definition plus a soft shadow
-   for lift. A border alone reads flat on a tinted plane. */
+/* Two-layer depth: a hairline ring for edge definition plus a soft shadow for
+   lift. A border alone reads flat on a tinted plane. */
 .surface {
   background: var(--surface);
   border-radius: 0.875rem;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 4px 16px -4px rgba(15, 23, 42, 0.07);
-  outline: 1px solid rgba(15, 23, 42, 0.06);
+    0 1px 2px rgba(8, 15, 30, 0.05),
+    0 4px 16px -4px rgba(8, 15, 30, 0.08);
+  outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -67,24 +88,29 @@ body::before {
 }
 .surface-hover:hover {
   box-shadow:
-    0 2px 4px rgba(15, 23, 42, 0.05),
-    0 10px 28px -8px rgba(15, 23, 42, 0.12);
+    0 2px 4px rgba(8, 15, 30, 0.06),
+    0 10px 28px -8px rgba(8, 15, 30, 0.16);
   transform: translateY(-1px);
 }
 
-/* Frosted so the tinted page shows through - keeps the chrome from looking
-   like a second, whiter page. */
+/* Frosted, so the page tint shows through and the chrome does not look like a
+   second, flatter page. */
 .panel {
-  background: rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
   backdrop-filter: blur(10px);
 }
 
-/* The brand mark and primary actions share one gradient. */
 .brand-gradient {
   background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #2a78d6 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+[data-theme="dark"] .brand-gradient {
+  /* Lighter stops, because the light gradient goes muddy on a dark plane. */
+  background: linear-gradient(135deg, #818cf8 0%, #a78bfa 55%, #60a5fa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 
 .btn-primary {
@@ -96,24 +122,24 @@ body::before {
   background: linear-gradient(135deg, #4438d1 0%, #5f38d4 100%);
 }
 
-/* --------------------------------------------------------------- scroll */
+/* ---------------------------------------------------------------- scroll */
 .scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: #c3cad8 transparent;
+  scrollbar-color: var(--grid) transparent;
 }
 .scroll-thin::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .scroll-thin::-webkit-scrollbar-thumb {
-  background: #c3cad8;
+  background: var(--grid);
   border-radius: 9999px;
 }
 .scroll-thin::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* ------------------------------------------------------------ animation */
+/* ------------------------------------------------------------- animation */
 @keyframes rise {
   from {
     opacity: 0;
@@ -128,20 +154,8 @@ body::before {
   animation: rise 0.2s ease-out;
 }
 
-/* Donut and bar marks draw in on first paint. Respects reduced-motion
-   below, so it never becomes a vestibular problem. */
-@keyframes draw {
-  from {
-    stroke-dashoffset: var(--dash-full);
-  }
-}
-.animate-draw {
-  animation: draw 0.7s ease-out;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise,
-  .animate-draw {
+  .animate-rise {
     animation: none;
   }
   .surface-hover:hover {

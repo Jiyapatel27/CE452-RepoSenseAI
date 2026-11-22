@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { shortName, useRepo } from "@/components/RepoContext";
 import {
   Badge,
   Button,
@@ -10,14 +11,16 @@ import {
   Empty,
   ErrorNote,
   Input,
+  PageHeader,
   SectionTitle,
   Spinner,
   Stat,
 } from "@/components/ui";
 import { analyzeRepository, getHealth, getRepositoryStatus } from "@/lib/api";
 
-export default function ImportPage() {
+export default function ProjectsPage() {
   const router = useRouter();
+  const { currentRepo, setCurrentRepo } = useRepo();
 
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
@@ -38,9 +41,8 @@ export default function ImportPage() {
         getHealth().catch(() => null),
       ]);
 
-      // /status only knows what the server has in memory. Qdrant is the real
-      // record of what is searchable, so merge the two and prefer the richer
-      // in-memory entry when both exist.
+      // /status knows only what the server holds in memory. Qdrant is the real
+      // record of what is searchable, so merge both and prefer the richer entry.
       const vectors = health?.qdrant?.repositories || {};
       const byId = new Map();
       for (const [id, chunks] of Object.entries(vectors)) {
@@ -49,9 +51,11 @@ export default function ImportPage() {
       for (const repo of status.repositories || []) {
         byId.set(repo.repository_id, { ...byId.get(repo.repository_id), ...repo });
       }
-      setKnown([...byId.values()].sort((a, b) =>
-        a.repository_id.localeCompare(b.repository_id)
-      ));
+      setKnown(
+        [...byId.values()].sort((a, b) =>
+          a.repository_id.localeCompare(b.repository_id)
+        )
+      );
     } catch {
       setKnown([]);
     }
@@ -63,11 +67,9 @@ export default function ImportPage() {
     setError("");
     setResult(null);
     try {
-      const data = await analyzeRepository({
-        repositoryUrl: url,
-        githubToken: token,
-      });
+      const data = await analyzeRepository({ repositoryUrl: url, githubToken: token });
       setResult(data);
+      setCurrentRepo(data.repository_id);
       loadKnown();
     } catch (err) {
       setError(err.message);
@@ -76,20 +78,21 @@ export default function ImportPage() {
     }
   }
 
+  function open(repositoryId) {
+    setCurrentRepo(repositoryId);
+    router.push("/overview");
+  }
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-10">
-      <header className="mb-9">
-        <h1 className="text-4xl font-bold tracking-tight text-slate-900">
-          Import a repository
-        </h1>
-        <p className="mt-2.5 max-w-xl text-base leading-relaxed text-slate-500">
-          Clone, chunk and index a codebase so you can ask questions about it.
-        </p>
-      </header>
+      <PageHeader
+        title="Projects"
+        subtitle="Clone, chunk and index a codebase so you can ask questions about it."
+      />
 
       <Card className="p-6 sm:p-7">
         <form onSubmit={onAnalyze}>
-          <label className="mb-2 block text-sm font-semibold text-slate-700">
+          <label className="mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-200">
             GitHub repository URL
           </label>
           <Input
@@ -103,7 +106,7 @@ export default function ImportPage() {
           <button
             type="button"
             onClick={() => setShowToken(!showToken)}
-            className="mt-3.5 text-sm text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-700"
+            className="mt-3.5 text-sm text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-700 dark:text-slate-400 dark:decoration-slate-600 dark:hover:text-slate-200"
           >
             {showToken ? "Hide token field" : "Private repository? Add a token"}
           </button>
@@ -117,7 +120,7 @@ export default function ImportPage() {
                 onChange={(e) => setToken(e.target.value)}
                 placeholder="github_pat_..."
               />
-              <p className="mt-2 text-sm text-slate-400">
+              <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
                 Sent with this request only — never stored or logged. Leave empty
                 to use the server&apos;s configured token.
               </p>
@@ -130,11 +133,11 @@ export default function ImportPage() {
               disabled={busy || !url.trim()}
               className="px-5 py-2.5 text-base"
             >
-              {busy && <Spinner className="h-4.5 w-4.5" />}
+              {busy && <Spinner />}
               {busy ? "Analyzing…" : "Analyze repository"}
             </Button>
             {busy && (
-              <span className="text-sm text-slate-400">
+              <span className="text-sm text-slate-400 dark:text-slate-500">
                 Cloning, chunking and embedding — 10–30s, running locally on CPU
               </span>
             )}
@@ -148,7 +151,7 @@ export default function ImportPage() {
         <div className="mt-6">
           <SectionTitle hint={result.repository_id}>Indexed</SectionTitle>
           <Card>
-            <div className="grid grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <Stat label="Files" value={result.supported_files} />
               <Stat label="Chunks" value={result.chunk_stats.total_chunks} />
               <Stat
@@ -162,7 +165,7 @@ export default function ImportPage() {
               />
             </div>
 
-            <div className="mt-5 flex flex-wrap gap-1.5 border-t border-slate-100 pt-4">
+            <div className="mt-5 flex flex-wrap gap-1.5 border-t border-slate-100 pt-4 dark:border-white/5">
               {Object.entries(result.language_counts).map(([lang, n]) => (
                 <Badge key={lang} tone="slate">
                   {lang} {n}
@@ -170,13 +173,8 @@ export default function ImportPage() {
               ))}
             </div>
 
-            <Button
-              className="mt-5"
-              onClick={() =>
-                router.push(`/chat?repo=${encodeURIComponent(result.repository_id)}`)
-              }
-            >
-              Ask questions about it →
+            <Button className="mt-5" onClick={() => open(result.repository_id)}>
+              Open project →
             </Button>
           </Card>
         </div>
@@ -192,32 +190,28 @@ export default function ImportPage() {
               Analyze a repository above to get started.
             </Empty>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-100 dark:divide-white/5">
               {known.map((repo) => (
                 <li
                   key={repo.repository_id}
-                  className="flex items-center justify-between gap-3 px-6 py-4 transition-colors hover:bg-slate-50/70"
+                  className="flex items-center justify-between gap-3 px-6 py-4 transition-colors hover:bg-slate-50/70 dark:hover:bg-white/5"
                 >
                   <div className="min-w-0">
-                    <div className="truncate text-base font-semibold text-slate-800">
-                      {repo.repository || repo.repository_id}
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-base font-semibold text-slate-800 dark:text-slate-100">
+                        {repo.repository || shortName(repo.repository_id)}
+                      </span>
+                      {repo.repository_id === currentRepo && (
+                        <Badge tone="indigo">current</Badge>
+                      )}
                     </div>
-                    <div className="mt-1 text-sm text-slate-400">
+                    <div className="mt-1 text-sm text-slate-400 dark:text-slate-500">
                       {repo.total_chunks} chunks
-                      {repo.supported_files
-                        ? ` · ${repo.supported_files} files`
-                        : ""}
+                      {repo.supported_files ? ` · ${repo.supported_files} files` : ""}
                     </div>
                   </div>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      router.push(
-                        `/chat?repo=${encodeURIComponent(repo.repository_id)}`
-                      )
-                    }
-                  >
-                    Chat →
+                  <Button variant="secondary" onClick={() => open(repo.repository_id)}>
+                    Open →
                   </Button>
                 </li>
               ))}
@@ -228,4 +222,3 @@ export default function ImportPage() {
     </div>
   );
 }
-

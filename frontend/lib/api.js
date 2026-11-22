@@ -57,6 +57,29 @@ export const analyzeRepository = ({ repositoryUrl, githubToken }) =>
     },
   });
 
+export const listRepositoryFiles = ({ repositoryId, limit = 1000, offset = 0 }) =>
+  request(
+    `/api/repository/files?repository_id=${encodeURIComponent(
+      repositoryId
+    )}&limit=${limit}&offset=${offset}`
+  );
+
+export const getRepositoryFile = ({ repositoryId, filePath }) =>
+  request(
+    `/api/repository/file?repository_id=${encodeURIComponent(
+      repositoryId
+    )}&file_path=${encodeURIComponent(filePath)}`
+  );
+
+// Chunks are re-generated from disk on every call, so the page size is kept at
+// the backend maximum to avoid paying for that walk more than once.
+export const getRepositoryChunks = ({ repositoryId, limit = 200, offset = 0 }) =>
+  request(
+    `/api/repository/chunks?repository_id=${encodeURIComponent(
+      repositoryId
+    )}&limit=${limit}&offset=${offset}`
+  );
+
 export const getRepositoryStatus = (repositoryId) =>
   request(
     `/api/repository/status${
@@ -98,6 +121,15 @@ export const renameConversation = ({ id, title }) =>
 
 export const deleteConversation = (id) =>
   request(`/api/conversations/${id}`, { method: "DELETE" });
+
+// -------------------------------------------------------------- generate
+// No vector search behind this one: a README describes structure, which the
+// backend reads exactly off disk. Expect several seconds.
+export const generateReadme = ({ repositoryId }) =>
+  request("/api/generate/readme", {
+    method: "POST",
+    body: { repository_id: repositoryId },
+  });
 
 // ------------------------------------------------------------- analytics
 export const getAnalytics = () => request("/api/analytics/overview");

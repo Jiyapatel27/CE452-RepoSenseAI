@@ -2,24 +2,32 @@
 
 // Inline-SVG charts. No charting library: each plot here is a handful of rows.
 //
-// Form was chosen per job, not per preference:
+// Form chosen per job, not per preference:
 //   part-to-whole (<=6 segments)  -> donut          (languages)
 //   trend over time, 1 series     -> area           (activity)
-//   a single ratio vs a limit     -> radial meter   (refusal rate)
+//   a single ratio vs a limit     -> radial ring    (refusal rate, risk score)
 //   ranking / magnitude           -> horizontal bar (top files, score compare)
 //
-// A donut is explicitly NOT used for the rankings: a pie cannot be read as an
+// A donut is deliberately NOT used for the rankings: a pie cannot express an
 // ordering, and comparing near-equal slices by angle is unreliable.
 //
-// Colour: validated with the dataviz palette validator against the white card
-// surface, all-pairs, light mode - worst CVD dE 9.2, worst normal-vision dE
-// 16.3, all checks pass. Slot 4 is violet rather than the palette default
-// yellow, which measures 13.7 against orange and fails the 15 floor.
+// Colour comes from CSS tokens (--series-N, --grid), applied through `style`
+// rather than SVG attributes, because a `var()` in a presentation attribute is
+// not honoured. That makes every chart follow the theme with no JS, and keeps
+// the two palettes defined in one place. Contrast was verified per surface:
+//   light on #ffffff - blue 4.42, orange 3.20, aqua 2.82*, violet 8.56
+//   dark  on #141c2b - blue 4.69, orange 4.39, aqua 5.01,  violet 5.46
+//   (*aqua is under 3:1 in light, so the donut always ships a value legend)
 
-const SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#4a3aa7"];
-const OTHER = "#94a3b8";
-const GRID = "#e2e6ef";
-const MUTED = "#8994a8";
+const SERIES = [
+  "var(--series-1)",
+  "var(--series-2)",
+  "var(--series-3)",
+  "var(--series-4)",
+];
+const OTHER = "var(--ink-muted)";
+const GRID = "var(--grid)";
+const MUTED = "var(--ink-muted)";
 
 /* ------------------------------------------------------------------ donut */
 
@@ -38,8 +46,9 @@ function arc(cx, cy, r, startAngle, endAngle) {
  * Part-to-whole donut. Legitimate here because the job is share-at-a-glance
  * with few segments - not comparison of close values, and not a ranking.
  *
- * Segments past the 4th fold into a neutral "Other" rather than getting a
- * generated hue, which would be indistinguishable under CVD.
+ * Segments past the 4th fold into a neutral "Other" rather than taking a
+ * generated hue, which would be indistinguishable under colour-vision
+ * deficiency.
  */
 export function DonutChart({ rows, total, centerLabel, centerValue }) {
   const size = 168;
@@ -77,7 +86,7 @@ export function DonutChart({ rows, total, centerLabel, centerValue }) {
   });
 
   return (
-    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+    <div className="flex flex-col items-center gap-5 sm:flex-row">
       <svg
         viewBox={`0 0 ${size} ${size}`}
         className="h-40 w-40 shrink-0"
@@ -86,58 +95,55 @@ export function DonutChart({ rows, total, centerLabel, centerValue }) {
           .map((s) => `${s.label} ${s.value}`)
           .join(", ")}`}
       >
-        <circle cx={cx} cy={cy} r={radius} fill="none" stroke={GRID} strokeWidth={stroke} />
+        <circle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          fill="none"
+          style={{ stroke: GRID }}
+          strokeWidth={stroke}
+        />
         {drawn.map((segment) => (
           <path
             key={segment.label}
             d={arc(cx, cy, radius, segment.start, segment.end)}
             fill="none"
-            stroke={segment.color}
+            style={{ stroke: segment.color }}
             strokeWidth={stroke}
             strokeLinecap="butt"
           >
             <title>{`${segment.label}: ${segment.value} (${segment.percent.toFixed(0)}%)`}</title>
           </path>
         ))}
-        {/* The hero number sits in the hole - proportional figures, system
-            sans, no tabular-nums at display size. */}
         <text
           x={cx}
           y={cy - 2}
           textAnchor="middle"
-          className="fill-slate-900"
-          style={{ fontSize: 26, fontWeight: 600 }}
+          style={{ fill: "var(--ink)", fontSize: 26, fontWeight: 600 }}
         >
           {centerValue}
         </text>
-        <text
-          x={cx}
-          y={cy + 16}
-          textAnchor="middle"
-          fill={MUTED}
-          style={{ fontSize: 10 }}
-        >
+        <text x={cx} y={cy + 16} textAnchor="middle" style={{ fill: MUTED, fontSize: 10 }}>
           {centerLabel}
         </text>
       </svg>
 
       {/* Legend with values: identity is never colour-alone, and it supplies
-          the "relief" the validator asks for where a slot is under 3:1. */}
+          the relief that light-mode aqua needs at 2.82:1. */}
       <ul className="w-full space-y-1.5">
         {drawn.map((segment) => (
-          <li
-            key={segment.label}
-            className="flex items-center gap-2 text-xs"
-          >
+          <li key={segment.label} className="flex items-center gap-2 text-xs">
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-sm"
               style={{ background: segment.color }}
             />
-            <span className="flex-1 truncate text-slate-600">{segment.label}</span>
-            <span className="tabular-nums text-slate-400">
+            <span className="flex-1 truncate text-slate-600 dark:text-slate-300">
+              {segment.label}
+            </span>
+            <span className="tabular-nums text-slate-400 dark:text-slate-500">
               {segment.percent.toFixed(0)}%
             </span>
-            <span className="w-8 text-right font-medium tabular-nums text-slate-700">
+            <span className="w-8 text-right font-medium tabular-nums text-slate-700 dark:text-slate-200">
               {segment.value}
             </span>
           </li>
@@ -151,8 +157,7 @@ export function DonutChart({ rows, total, centerLabel, centerValue }) {
 
 /**
  * Trend over time, single series - so no legend, the title names it.
- * Area rather than bars: it reads as a continuous rate of activity, and the
- * gradient fill gives the card visual weight without a loud block.
+ * Area rather than bars: it reads as a continuous rate of activity.
  */
 export function AreaChart({ data, height = 150 }) {
   if (!data.length) return null;
@@ -185,59 +190,79 @@ export function AreaChart({ data, height = 150 }) {
       aria-label="Questions asked per day"
     >
       <defs>
+        {/* currentColor so the gradient follows the themed stroke colour. */}
         <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={SERIES[0]} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={SERIES[0]} stopOpacity="0.02" />
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
         </linearGradient>
       </defs>
 
-      {[0, top / 2, top]
-        .filter((t, i, a) => a.indexOf(t) === i)
-        .map((tick) => {
-          const y = pad.top + plotH - (tick / top) * plotH;
-          return (
-            <g key={tick}>
-              {/* Solid hairlines, one shade off the surface - never dashed. */}
-              <line
-                x1={pad.left}
-                x2={width - pad.right}
-                y1={y}
-                y2={y}
-                stroke={GRID}
-                strokeWidth="1"
-              />
-              <text x={pad.left - 7} y={y + 3} textAnchor="end" fontSize="9" fill={MUTED}>
-                {Math.round(tick)}
+      <g style={{ color: SERIES[0] }}>
+        {[0, top / 2, top]
+          .filter((t, i, a) => a.indexOf(t) === i)
+          .map((tick) => {
+            const y = pad.top + plotH - (tick / top) * plotH;
+            return (
+              <g key={tick}>
+                {/* Solid hairlines one shade off the surface - never dashed. */}
+                <line
+                  x1={pad.left}
+                  x2={width - pad.right}
+                  y1={y}
+                  y2={y}
+                  style={{ stroke: GRID }}
+                  strokeWidth="1"
+                />
+                <text
+                  x={pad.left - 7}
+                  y={y + 3}
+                  textAnchor="end"
+                  style={{ fill: MUTED, fontSize: 9 }}
+                >
+                  {Math.round(tick)}
+                </text>
+              </g>
+            );
+          })}
+
+        <path d={area} fill="url(#areaFill)" />
+        <path
+          d={`M ${line}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+
+        {points.map((p, i) => (
+          <g key={i}>
+            {/* >=8px marker with a 2px surface ring. */}
+            <circle
+              cx={p.x}
+              cy={p.y}
+              r="4"
+              style={{ fill: "var(--surface)" }}
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+            {/* Oversized invisible hit area - the visible dot is too small to aim at. */}
+            <circle cx={p.x} cy={p.y} r="12" fill="transparent">
+              <title>{`${p.d.day}: ${p.d.questions} question(s), ${p.d.refusals} refused`}</title>
+            </circle>
+            {(i === 0 || i === points.length - 1) && (
+              <text
+                x={p.x}
+                y={height - 8}
+                textAnchor="middle"
+                style={{ fill: MUTED, fontSize: 9 }}
+              >
+                {p.d.day.slice(5)}
               </text>
-            </g>
-          );
-        })}
-
-      <path d={area} fill="url(#areaFill)" />
-      <path
-        d={`M ${line}`}
-        fill="none"
-        stroke={SERIES[0]}
-        strokeWidth="2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-
-      {points.map((p, i) => (
-        <g key={i}>
-          {/* >=8px marker with a 2px surface ring. */}
-          <circle cx={p.x} cy={p.y} r="4" fill="#ffffff" stroke={SERIES[0]} strokeWidth="2" />
-          {/* Oversized invisible hit area - the visible dot is too small to aim at. */}
-          <circle cx={p.x} cy={p.y} r="12" fill="transparent">
-            <title>{`${p.d.day}: ${p.d.questions} question(s), ${p.d.refusals} refused`}</title>
-          </circle>
-          {(i === 0 || i === points.length - 1) && (
-            <text x={p.x} y={height - 8} textAnchor="middle" fontSize="9" fill={MUTED}>
-              {p.d.day.slice(5)}
-            </text>
-          )}
-        </g>
-      ))}
+            )}
+          </g>
+        ))}
+      </g>
     </svg>
   );
 }
@@ -246,7 +271,7 @@ export function AreaChart({ data, height = 150 }) {
 
 /**
  * A single ratio against a limit -> a meter, not a 2-slice pie.
- * Track and fill are the same ramp so the fill reads as "part of a whole".
+ * Track and fill share a ramp so the fill reads as part of a whole.
  */
 export function RadialMeter({ value, label, sublabel, tone = "series" }) {
   const size = 132;
@@ -254,50 +279,74 @@ export function RadialMeter({ value, label, sublabel, tone = "series" }) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(value, 1));
-  // 270-degree sweep leaves an open base, which reads as a gauge.
-  const sweep = 0.75;
-  const dash = circumference * sweep * clamped;
+  // A FULL circle, not a 270-degree gauge. The open base read as a bug at
+  // 100%: the track was completely filled, yet the ring still had a gap, so it
+  // looked incomplete when it was not. A closed ring at 100% is unambiguous.
+  const dash = circumference * clamped;
   const rest = circumference - dash;
+  const color = tone === "warn" ? SERIES[1] : SERIES[0];
 
-  const color = tone === "warn" ? "#eb6834" : SERIES[0];
+  const percent = Math.round(clamped * 100);
+  const mid = size / 2;
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-5">
+      {/* The rotation sits on the <g>, not the <svg>. Rotating the element
+          itself leaves a 132px box reporting a 187px bounding rect (the
+          diagonal), which spills ~23px either side and crowds whatever is
+          beside it - and it would tip the centred text over with it.
+          -90deg starts the fill at twelve o'clock and runs clockwise. */}
       <svg
         viewBox={`0 0 ${size} ${size}`}
-        className="h-28 w-28 shrink-0 rotate-[-225deg]"
+        className="h-28 w-28 shrink-0"
         role="img"
-        aria-label={`${label}: ${Math.round(clamped * 100)} percent`}
+        aria-label={`${label}: ${percent} percent`}
       >
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={GRID}
-          strokeWidth={stroke}
-          strokeDasharray={`${circumference * sweep} ${circumference}`}
-          strokeLinecap="round"
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={stroke}
-          strokeDasharray={`${dash} ${rest}`}
-          strokeLinecap="round"
-        />
+        <g transform={`rotate(-90 ${mid} ${mid})`}>
+          <circle
+            cx={mid}
+            cy={mid}
+            r={radius}
+            fill="none"
+            style={{ stroke: GRID }}
+            strokeWidth={stroke}
+          />
+          {dash > 0 && (
+            <circle
+              cx={mid}
+              cy={mid}
+              r={radius}
+              fill="none"
+              style={{ stroke: color }}
+              strokeWidth={stroke}
+              strokeDasharray={`${dash} ${rest}`}
+              // Rounded ends read better part-way round, but at a full circle
+              // the two caps overlap and bulge. A closed ring needs none.
+              strokeLinecap={clamped >= 1 ? "butt" : "round"}
+            />
+          )}
+        </g>
+
+        {/* The value belongs in the hole, as in the donut - a ring with an
+            empty middle and the number parked outside reads as decoration. */}
+        <text
+          x={mid}
+          y={mid + 9}
+          textAnchor="middle"
+          style={{ fill: "var(--ink)", fontSize: 28, fontWeight: 600 }}
+        >
+          {percent}%
+        </text>
       </svg>
 
-      <div>
-        <div className="text-2xl font-semibold text-slate-900">
-          {Math.round(clamped * 100)}%
+      <div className="min-w-0">
+        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+          {label}
         </div>
-        <div className="text-xs font-medium text-slate-600">{label}</div>
         {sublabel && (
-          <div className="mt-0.5 text-[11px] text-slate-400">{sublabel}</div>
+          <div className="mt-0.5 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+            {sublabel}
+          </div>
         )}
       </div>
     </div>
@@ -315,20 +364,23 @@ export function BarList({ rows, valueFormat = (v) => v, color = SERIES[0] }) {
       {rows.map((row) => (
         <div key={row.label}>
           <div className="mb-1 flex items-baseline justify-between gap-3">
-            <span className="truncate text-xs text-slate-600" title={row.label}>
+            <span
+              className="truncate text-xs text-slate-600 dark:text-slate-300"
+              title={row.label}
+            >
               {row.label}
             </span>
             {/* Direct value label, so bar length never has to be decoded. */}
-            <span className="shrink-0 text-xs font-medium tabular-nums text-slate-500">
+            <span className="shrink-0 text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">
               {valueFormat(row.value)}
             </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
             <div
               className="h-full rounded-full transition-all duration-500"
               style={{
                 width: `${Math.max((row.value / max) * 100, 2)}%`,
-                background: `linear-gradient(90deg, ${color}cc, ${color})`,
+                background: color,
               }}
             />
           </div>
@@ -353,22 +405,22 @@ export function ScoreComparison({ answered, refused }) {
       {rows.map((row) => (
         <div key={row.label}>
           <div className="mb-1 flex items-baseline justify-between">
-            <span className="flex items-center gap-1.5 text-xs text-slate-600">
+            <span className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: row.color }} />
               {row.label}
-              <span className="text-slate-400">({row.answers})</span>
+              <span className="text-slate-400 dark:text-slate-500">({row.answers})</span>
             </span>
-            <span className="text-xs font-medium tabular-nums text-slate-500">
+            <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">
               {row.avg_best_score ? row.avg_best_score.toFixed(3) : "—"}
             </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
             <div
               className="h-full rounded-full transition-all duration-500"
               style={{
                 // Scores are 0-1, so the bar maps the score directly.
                 width: `${Math.max((row.avg_best_score || 0) * 100, row.answers ? 2 : 0)}%`,
-                background: `linear-gradient(90deg, ${row.color}cc, ${row.color})`,
+                background: row.color,
               }}
             />
           </div>

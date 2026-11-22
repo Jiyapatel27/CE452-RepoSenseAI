@@ -4,119 +4,141 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { shortName, useRepo } from "@/components/RepoContext";
+import { ThemeToggle } from "@/components/theme";
 import { getHealth } from "@/lib/api";
 
-const NAV = [
-  { href: "/", label: "Import", icon: "＋" },
-  { href: "/chat", label: "Chat", icon: "◇" },
-  { href: "/dashboard", label: "Dashboard", icon: "▤" },
+// Top-level nav, then the pages scoped to the selected repository.
+//
+// Only pages that EXIST are listed. The reference design shipped menu items
+// leading to "Step 2 Placeholder" screens, which reads as unfinished - so
+// Architecture gets added here when it is built, not now.
+const PROJECT_PAGES = [
+  { href: "/overview", label: "Overview", icon: IconGauge },
+  { href: "/chat", label: "AI Insights", icon: IconSpark },
+  { href: "/risk", label: "Risk Analysis", icon: IconShield },
+  { href: "/readme", label: "Docs", icon: IconDoc },
+  { href: "/dashboard", label: "Analytics", icon: IconChart },
 ];
 
 export default function Shell({ children }) {
   const pathname = usePathname();
   const [health, setHealth] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
+  const { repositories, currentRepo, setCurrentRepo } = useRepo();
 
-  // Fetched once per navigation rather than on a timer: the UI only needs to
-  // know whether setup is broken, and a poll would keep the tab busy.
   useEffect(() => {
     getHealth()
       .then(setHealth)
       .catch((error) => setHealth({ unreachable: error.message }));
   }, [pathname]);
 
-  // A drawer left open across a navigation would cover the page you just
-  // asked for.
+  // A drawer left open across navigation would cover the page just requested.
   useEffect(() => setNavOpen(false), [pathname]);
 
   return (
     <div className="lg:flex lg:min-h-screen">
-      {/* Mobile bar. Below lg the 224px sidebar would leave ~166px of content
-          on a 390px screen, so it becomes a drawer instead. */}
-      <div className="panel sticky top-0 z-30 flex items-center justify-between border-b border-white/60 px-4 py-3 lg:hidden">
-        <Link
-          href="/"
-          className="whitespace-nowrap text-xl font-extrabold tracking-tight"
-        >
+      {/* Below lg the 288px sidebar would leave ~100px of content on a phone,
+          so it becomes a drawer behind this bar. */}
+      <div className="panel sticky top-0 z-30 flex items-center justify-between border-b border-black/5 px-4 py-3 lg:hidden dark:border-white/10">
+        <Link href="/" className="whitespace-nowrap text-xl font-extrabold tracking-tight">
           <span className="brand-gradient">RepoSense AI</span>
         </Link>
-        <button
-          onClick={() => setNavOpen(true)}
-          aria-label="Open navigation"
-          className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100"
-        >
-          ☰
-        </button>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <button
+            onClick={() => setNavOpen(true)}
+            aria-label="Open navigation"
+            className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10"
+          >
+            ☰
+          </button>
+        </div>
       </div>
 
       {navOpen && (
         <button
           aria-label="Close navigation"
           onClick={() => setNavOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-900/20 lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-900/30 lg:hidden"
         />
       )}
 
       <aside
-        // 18rem rather than 15rem: the brand is set at 28px and has to sit on
-        // one line, which needs ~220px of inner width after padding.
-        className={`panel fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col border-r border-white/70 transition-transform lg:static lg:z-auto lg:translate-x-0 ${
+        className={`panel fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col border-r border-black/5 transition-transform lg:static lg:z-auto lg:translate-x-0 dark:border-white/10 ${
           navOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="hidden px-6 py-7 lg:block">
+        <div className="hidden items-start justify-between px-6 py-7 lg:flex">
           <Link href="/" className="block">
-            {/* The product name anchors the whole layout, so it gets display
-                weight. whitespace-nowrap keeps it on one line even if the
-                sidebar is ever narrowed again. */}
             <div className="whitespace-nowrap text-[28px] font-extrabold leading-none tracking-tight">
               <span className="brand-gradient">RepoSense AI</span>
             </div>
-            <div className="mt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+            <div className="mt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
               Repository understanding
             </div>
           </Link>
+          <ThemeToggle />
         </div>
 
-        <div className="flex items-center justify-between px-5 py-4 lg:hidden">
-          <span className="text-xs font-semibold text-slate-500">Menu</span>
+        <div className="flex items-center justify-between px-6 py-4 lg:hidden">
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Menu</span>
           <button
             onClick={() => setNavOpen(false)}
-            className="text-slate-400 hover:text-slate-600"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
             aria-label="Close navigation"
           >
             ✕
           </button>
         </div>
 
-        <nav className="flex-1 px-3">
-          {NAV.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`mb-1 flex items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] transition-all ${
-                  active
-                    ? "bg-white font-semibold text-indigo-700 shadow-sm ring-1 ring-indigo-100"
-                    : "text-slate-600 hover:bg-white/70"
-                }`}
-              >
-                <span
-                  className={`w-4 text-center text-xs ${
-                    active ? "text-indigo-500" : "text-slate-400"
-                  }`}
+        <nav className="scroll-thin flex-1 overflow-y-auto px-3 pb-2">
+          <NavLink href="/" active={pathname === "/"} icon={IconFolder}>
+            Projects
+          </NavLink>
+
+          {currentRepo && (
+            <>
+              <div className="mt-5 px-3.5 pb-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+                  Current project
+                </div>
+                {/* A select rather than a label: switching project is the most
+                    common action here, so it should not need a detour to the
+                    Projects page. */}
+                <select
+                  value={currentRepo}
+                  onChange={(event) => setCurrentRepo(event.target.value)}
+                  aria-label="Current project"
+                  className="-ml-0.5 mt-1 w-full cursor-pointer appearance-none truncate bg-transparent pr-4 text-sm font-bold text-slate-800 focus:outline-none dark:text-slate-100"
                 >
-                  {item.icon}
-                </span>
-                {item.label}
-              </Link>
-            );
-          })}
+                  {repositories.map((repo) => (
+                    <option key={repo.id} value={repo.id}>
+                      {shortName(repo.id)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {PROJECT_PAGES.map((item) => (
+                <NavLink
+                  key={item.href}
+                  href={item.href}
+                  active={pathname.startsWith(item.href)}
+                  icon={item.icon}
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </>
+          )}
         </nav>
+
+        <div className="border-t border-black/5 px-3 py-2 dark:border-white/10">
+          <NavLink href="/settings" active={pathname.startsWith("/settings")} icon={IconCog}>
+            Settings
+          </NavLink>
+        </div>
 
         <HealthFooter health={health} />
       </aside>
@@ -126,9 +148,29 @@ export default function Shell({ children }) {
   );
 }
 
+function NavLink({ href, active, icon: Icon, children }) {
+  return (
+    <Link
+      href={href}
+      className={`mb-1 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] transition-all ${
+        active
+          ? "bg-white font-semibold text-indigo-700 shadow-sm ring-1 ring-indigo-100 dark:bg-white/10 dark:text-indigo-200 dark:ring-white/10"
+          : "text-slate-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-white/5"
+      }`}
+    >
+      <Icon
+        className={`h-4 w-4 shrink-0 ${
+          active ? "text-indigo-500 dark:text-indigo-300" : "text-slate-400 dark:text-slate-500"
+        }`}
+      />
+      {children}
+    </Link>
+  );
+}
+
 function HealthFooter({ health }) {
   if (!health) {
-    return <div className="border-t border-slate-100 px-5 py-4" />;
+    return <div className="border-t border-black/5 px-6 py-4 dark:border-white/10" />;
   }
 
   const problems = [];
@@ -138,26 +180,24 @@ function HealthFooter({ health }) {
     if (!health.qdrant?.reachable) problems.push("Qdrant offline");
     if (!health.groq?.configured) problems.push("No Groq key");
   }
-
   const ok = problems.length === 0;
 
   return (
-    <div className="border-t border-slate-100 px-5 py-4">
+    <div className="border-t border-black/5 px-6 py-4 dark:border-white/10">
       <div className="flex items-center gap-2">
         <span
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${
             ok ? "bg-emerald-500" : "bg-amber-500"
           }`}
         />
-        <span className="text-[11px] font-medium text-slate-500">
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
           {ok ? "All systems ready" : problems.join(" · ")}
         </span>
       </div>
 
-      {/* Actionable hints, not just a status light - each failure mode here
-          has a one-line fix. */}
+      {/* Actionable, not just a status light - each failure has a one-line fix. */}
       {!ok && (
-        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
           {health.unreachable
             ? "Run .\\run_dev.ps1 in backend/"
             : !health.qdrant?.reachable
@@ -167,11 +207,76 @@ function HealthFooter({ health }) {
       )}
 
       {ok && (
-        <p className="mt-1.5 text-[11px] text-slate-400">
+        <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
           {health.qdrant.points} vectors ·{" "}
           {Object.keys(health.qdrant.repositories || {}).length} repos
         </p>
       )}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ icons */
+/* Inline SVG rather than an icon package: a handful of icons do not justify a
+   dependency, and these inherit currentColor. */
+
+function IconFolder({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
+  );
+}
+
+function IconGauge({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />
+      <path d="M13.4 10.6 18 6M4 18a9 9 0 1 1 16 0" />
+    </svg>
+  );
+}
+
+function IconSpark({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+      <path d="M18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z" />
+    </svg>
+  );
+}
+
+function IconShield({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M12 3l7 3v5.5c0 4.3-2.9 8.2-7 9.5-4.1-1.3-7-5.2-7-9.5V6z" />
+      <path d="M12 9v3.5M12 16h.01" />
+    </svg>
+  );
+}
+
+function IconDoc({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5M9 13h6M9 17h4" />
+    </svg>
+  );
+}
+
+function IconChart({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  );
+}
+
+function IconCog({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </svg>
   );
 }

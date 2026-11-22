@@ -45,10 +45,10 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-8 sm:py-10">
       <header className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
           Dashboard
         </h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 dark:text-slate-500">
           Indexing, usage and retrieval quality across every repository.
         </p>
       </header>
@@ -102,15 +102,15 @@ export default function DashboardPage() {
               <AreaChart data={activity} />
             ) : activity.length === 1 ? (
               <div className="flex items-baseline gap-3 py-6">
-                <span className="text-4xl font-semibold text-slate-900">
+                <span className="text-4xl font-semibold text-slate-900 dark:text-slate-50">
                   {activity[0].questions}
                 </span>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-slate-500 dark:text-slate-400 dark:text-slate-500">
                   <div>questions today</div>
-                  <div className="mt-0.5 text-slate-400">
+                  <div className="mt-0.5 text-slate-400 dark:text-slate-500">
                     {activity[0].refusals} not found in the code
                   </div>
-                  <div className="mt-1.5 text-[11px] text-slate-400">
+                  <div className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
                     A trend line appears once there is more than one day of
                     activity.
                   </div>
@@ -154,7 +154,7 @@ export default function DashboardPage() {
           <Card hover>
             {/* A single ratio against a limit is a meter, not a two-slice
                 pie. The score comparison beside it stays as bars. */}
-            <div className="mb-4 border-b border-slate-100 pb-4">
+            <div className="mb-4 border-b border-slate-100 dark:border-white/5 pb-4">
               <RadialMeter
                 value={overview.refusal_rate}
                 label="Refusal rate"
@@ -166,7 +166,7 @@ export default function DashboardPage() {
               answered={retrieval.answered}
               refused={retrieval.refused}
             />
-            <p className="mt-4 text-xs leading-relaxed text-slate-400">
+            <p className="mt-4 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
               Average best-match similarity per answer. Refused questions should
               score <em>lower</em> — if they don&apos;t, retrieval isn&apos;t
               separating relevant code from irrelevant.
@@ -201,7 +201,7 @@ export default function DashboardPage() {
           <div className="scroll-thin overflow-x-auto">
           <table className="w-full min-w-160 text-sm">
             <thead>
-              <tr className="border-b border-slate-100 text-left text-xs text-slate-400">
+              <tr className="border-b border-slate-100 dark:border-white/5 text-left text-xs text-slate-400 dark:text-slate-500">
                 <th className="px-5 py-2.5 font-medium">Repository</th>
                 <th className="px-3 py-2.5 text-right font-medium">Files</th>
                 <th className="px-3 py-2.5 text-right font-medium">Chunks</th>
@@ -210,24 +210,24 @@ export default function DashboardPage() {
                 <th className="px-5 py-2.5 font-medium">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
               {repositories.map((repo) => (
                 <tr key={repo.repository_id}>
                   <td className="px-5 py-2.5">
-                    <div className="truncate font-medium text-slate-700">
+                    <div className="truncate font-medium text-slate-700 dark:text-slate-200">
                       {repo.repository}
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
+                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
                     {repo.supported_files || "—"}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
+                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
                     {repo.total_chunks}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
+                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
                     {repo.questions}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
+                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
                     {repo.avg_elapsed_ms
                       ? `${(repo.avg_elapsed_ms / 1000).toFixed(1)}s`
                       : "—"}
@@ -259,11 +259,11 @@ export default function DashboardPage() {
           <SectionTitle>Recent questions</SectionTitle>
           <Card padded={false}>
             {recent_questions.length ? (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-slate-100 dark:divide-white/5">
                 {recent_questions.slice(0, 8).map((q) => (
                   <li key={q.id} className="px-5 py-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="line-clamp-1 text-xs text-slate-700">
+                      <span className="line-clamp-1 text-xs text-slate-700 dark:text-slate-200">
                         {q.question}
                       </span>
                       {q.refused ? (
@@ -272,7 +272,7 @@ export default function DashboardPage() {
                         <Badge tone="green">answered</Badge>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-slate-400">
+                    <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
                       {q.repository_id.split("__").slice(1).join("__")}
                       {q.elapsed_ms
                         ? ` · ${(q.elapsed_ms / 1000).toFixed(1)}s`
@@ -363,8 +363,8 @@ function RepoStatus({ repo, searchable }) {
 function Row({ label, value, tone }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-slate-400">{label}</dt>
-      <dd className="truncate text-right font-medium text-slate-700">
+      <dt className="text-slate-400 dark:text-slate-500">{label}</dt>
+      <dd className="truncate text-right font-medium text-slate-700 dark:text-slate-200">
         {tone ? <Badge tone={tone}>{value}</Badge> : value}
       </dd>
     </div>
