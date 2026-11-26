@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 
+import AppFrame from "@/components/AppFrame";
+import { AuthProvider } from "@/components/AuthContext";
 import { RepoProvider } from "@/components/RepoContext";
-import Shell from "@/components/Shell";
 import { THEME_INIT_SCRIPT, ThemeProvider } from "@/components/theme";
 
 import "./globals.css";
@@ -26,9 +27,13 @@ export default function RootLayout({ children }) {
           {/* RepoProvider reads useSearchParams, which needs a Suspense
               boundary in the App Router. */}
           <Suspense fallback={null}>
-            <RepoProvider>
-              <Shell>{children}</Shell>
-            </RepoProvider>
+            {/* AuthProvider is outermost of the two: RepoProvider only loads
+                a repository list once there is an account to load it for. */}
+            <AuthProvider>
+              <RepoProvider>
+                <AppFrame>{children}</AppFrame>
+              </RepoProvider>
+            </AuthProvider>
           </Suspense>
         </ThemeProvider>
       </body>

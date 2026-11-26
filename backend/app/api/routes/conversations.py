@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.concurrency import run_in_threadpool
 
 from app.db import conversations as store
@@ -20,6 +20,9 @@ from app.models.schemas import (
     StartConversationRequest,
 )
 from app.services.rag_service import answer_in_conversation, start_conversation
+from app.core.exceptions import ConversationNotFoundError
+from app.api.deps import current_user
+from app.db import users as users_db
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +43,10 @@ def _to_message(message: store.Message) -> MessageResponse:
 
 
 @router.post("", response_model=ConversationTurnResponse)
-async def start(payload: StartConversationRequest) -> ConversationTurnResponse:
+async def start(
+    payload: StartConversationRequest,
+    user: users_db.User = Depends(current_user),
+) -> ConversationTurnResponse:
     """Start a thread and answer its first question in one call.
 
     Combined rather than split into create-then-ask: a conversation with no
@@ -53,6 +59,7 @@ async def start(payload: StartConversationRequest) -> ConversationTurnResponse:
         payload.question,
         top_k=payload.top_k,
         languages=payload.languages,
+        user_id=user.id,
     )
 
     # message_count is computed by the store, so re-read it for an accurate
@@ -75,10 +82,15 @@ async def list_all(
     ),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    user: users_db.User = Depends(current_user),
 ) -> ConversationListResponse:
     """Threads for the history sidebar, most recently updated first."""
     conversations = await run_in_threadpool(
-        store.list_conversations, repository_id, limit=limit, offset=offset
+        store.list_conversations,
+        repository_id,
+        limit=limit,
+        offset=offset,
+        user_id=user.id,
     )
     return ConversationListResponse(
         count=len(conversations),
@@ -87,8 +99,19 @@ async def list_all(
 
 
 @router.get("/{conversation_id}", response_model=ConversationDetailResponse)
-async def detail(conversation_id: str) -> ConversationDetailResponse:
+async def detail(
+    conversation_id: str,
+    user: users_db.User = Depends(current_user),
+) -> ConversationDetailResponse:
     """A whole thread, for resuming it. Raises 404 if unknown."""
+    if not await run_in_threadpool(
+        store.owns_conversation, user.id, conversation_id
+    ):
+        raise ConversationNotFoundError(
+            f"No conversation with id '{conversation_id}'.",
+            detail="It may belong to another account.",
+        )
+
     conversation = await run_in_threadpool(store.get_conversation, conversation_id)
     messages = await run_in_threadpool(store.get_messages, conversation_id)
     return ConversationDetailResponse(
@@ -99,13 +122,23 @@ async def detail(conversation_id: str) -> ConversationDetailResponse:
 
 @router.post("/{conversation_id}/messages", response_model=ConversationTurnResponse)
 async def continue_thread(
-    conversation_id: str, payload: ContinueConversationRequest
+    conversation_id: str,
+    payload: ContinueConversationRequest,
+    user: users_db.User = Depends(current_user),
 ) -> ConversationTurnResponse:
     """Ask a follow-up in an existing thread.
 
     The repository is taken from the conversation, not the request, so a thread
     cannot switch codebases halfway through.
     """
+    if not await run_in_threadpool(
+        store.owns_conversation, user.id, conversation_id
+    ):
+        raise ConversationNotFoundError(
+            f"No conversation with id '{conversation_id}'.",
+            detail="It may belong to another account.",
+        )
+
     result, user_message, assistant_message = await run_in_threadpool(
         answer_in_conversation,
         conversation_id,
@@ -126,9 +159,19 @@ async def continue_thread(
 
 @router.patch("/{conversation_id}", response_model=ConversationResponse)
 async def rename(
-    conversation_id: str, payload: RenameConversationRequest
+    conversation_id: str,
+    payload: RenameConversationRequest,
+    user: users_db.User = Depends(current_user),
 ) -> ConversationResponse:
     """Rename a thread."""
+    if not await run_in_threadpool(
+        store.owns_conversation, user.id, conversation_id
+    ):
+        raise ConversationNotFoundError(
+            f"No conversation with id '{conversation_id}'.",
+            detail="It may belong to another account.",
+        )
+
     conversation = await run_in_threadpool(
         store.rename_conversation, conversation_id, payload.title.strip()
     )
@@ -136,7 +179,18 @@ async def rename(
 
 
 @router.delete("/{conversation_id}", status_code=204)
-async def delete(conversation_id: str) -> Response:
+async def delete(
+    conversation_id: str,
+    user: users_db.User = Depends(current_user),
+) -> Response:
     """Delete a thread. Its messages and sources cascade."""
+    if not await run_in_threadpool(
+        store.owns_conversation, user.id, conversation_id
+    ):
+        raise ConversationNotFoundError(
+            f"No conversation with id '{conversation_id}'.",
+            detail="It may belong to another account.",
+        )
+
     await run_in_threadpool(store.delete_conversation, conversation_id)
     return Response(status_code=204)

@@ -594,3 +594,32 @@ class ErrorResponse(BaseModel):
     error: str
     message: str
     detail: str | None = None
+
+
+# ------------------------------------------------------------------ accounts
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    display_name: str = ""
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class UserResponse(BaseModel):
+    id: int
+    email: str
+    display_name: str
+    created_at: str
+
+
+class AuthResponse(BaseModel):
+    token: str
+    user: UserResponse
+    # What the first account adopted from before sign-in existed. Empty for
+    # every later account and for every login.
+    claimed: dict[str, int] = {}

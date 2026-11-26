@@ -1,8 +1,10 @@
 """Application settings, loaded from environment variables / .env file."""
 
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/config.py -> backend/
@@ -196,6 +198,15 @@ class Settings(BaseSettings):
     # installed into the backend venv on purpose: it requires newer starlette
     # and pydantic than FastAPI 0.115 accepts, and installing it there breaks
     # the API with "Router.__init__() got an unexpected keyword argument".
+    # ------------------------------------------------------------ accounts
+    # Signing key for sign-in tokens. A generated default keeps a fresh clone
+    # working without setup, but it is regenerated on every start, so everyone
+    # is signed out when the server restarts. Set JWT_SECRET in .env to keep
+    # sessions across restarts - and treat it like a password, because anyone
+    # holding it can mint a token for any account.
+    jwt_secret: str = Field(default_factory=lambda: secrets.token_urlsafe(48))
+    jwt_expire_minutes: int = 60 * 24 * 7  # a week
+
     semgrep_path: str = ""
 
     # Registry rulesets. These are the free, open rulesets Semgrep ships; the

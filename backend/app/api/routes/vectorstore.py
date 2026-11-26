@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 
 from app.config import get_settings
@@ -23,6 +23,8 @@ from app.services.chunker_service import iter_chunks
 from app.services.embedding_service import count_tokens
 from app.services.parser_service import iter_parsed_files
 from app.services.repository_store import repository_store
+from app.api.deps import current_user
+from app.db import users as users_db
 from app.services.vector_store import (
     get_collection_info,
     index_chunks,
@@ -37,9 +39,16 @@ router = APIRouter(prefix="/api", tags=["vector store"])
 @router.post("/repository/index", response_model=IndexRepositoryResponse)
 async def index_repository(
     payload: IndexRepositoryRequest,
+    user: users_db.User = Depends(current_user),
 ) -> IndexRepositoryResponse:
     """Embed an analysed repository's chunks and store them in Qdrant."""
     settings = get_settings()
+
+    if not users_db.owns_repository(user.id, payload.repository_id):
+        raise RepositoryNotFoundError(
+            f"No analysed repository with id '{payload.repository_id}'.",
+            detail="Import it from Projects first.",
+        )
 
     record = repository_store.get(payload.repository_id)
     if record is None:
@@ -104,7 +113,9 @@ async def index_repository(
 
 
 @router.get("/vectorstore/info", response_model=VectorStoreInfoResponse)
-async def vectorstore_info() -> VectorStoreInfoResponse:
+async def vectorstore_info(
+    user: users_db.User = Depends(current_user),
+) -> VectorStoreInfoResponse:
     """Report Qdrant connectivity and what is currently stored."""
     settings = get_settings()
 
@@ -129,5 +140,11 @@ async def vectorstore_info() -> VectorStoreInfoResponse:
         dimension=info.dimension,
         distance=info.distance,
         points_count=info.points_count,
-        repositories=info.repositories,
+        # Scoped: the collection is shared between accounts, so the raw map
+        # would name every repository anyone has imported.
+        repositories={
+            k: v
+            for k, v in info.repositories.items()
+            if k in users_db.owned_repository_ids(user.id)
+        },
     )

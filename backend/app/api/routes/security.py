@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 
 from app.config import get_settings
@@ -30,6 +30,8 @@ from app.services.security_service import (
     semgrep_status,
 )
 from app.services.repository_store import repository_store
+from app.api.deps import current_user, require_repository
+from app.db import users as users_db
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +93,9 @@ def _to_response(scan: security_db.StoredScan) -> SecurityScanResponse:
 
 
 @router.get("/status", response_model=SecurityStatusResponse)
-async def status() -> SecurityStatusResponse:
+async def status(
+    user: users_db.User = Depends(current_user),
+) -> SecurityStatusResponse:
     """Can a scan run? Asked before showing the button, so the UI can say why not."""
     settings = get_settings()
     info = await run_in_threadpool(semgrep_status)
@@ -106,13 +110,23 @@ async def status() -> SecurityStatusResponse:
 
 
 @router.post("/scan", response_model=SecurityScanResponse)
-async def scan(payload: SecurityScanRequest) -> SecurityScanResponse:
+async def scan(
+    payload: SecurityScanRequest,
+    user: users_db.User = Depends(current_user),
+) -> SecurityScanResponse:
     """Run Semgrep over a repository and store the result.
 
     A failure is recorded as a scan with status='failed' before being
     re-raised, so the history shows that an attempt was made. Otherwise a
     repository that fails every scan looks identical to one never scanned.
     """
+    # Ownership check: the stores are shared across accounts, so an id alone
+    # must never be enough to read someone else's repository.
+    if not await run_in_threadpool(users_db.owns_repository, user.id, payload.repository_id):
+        raise RepositoryNotFoundError(
+            "No analysed repository with id '%s'." % payload.repository_id,
+            detail="Import it from Projects first.",
+        )
     record = _require_record(payload.repository_id)
     started_at = utc_now()
 
@@ -141,7 +155,7 @@ async def scan(payload: SecurityScanRequest) -> SecurityScanResponse:
 
 @router.get("/latest", response_model=SecurityScanResponse | None)
 async def latest(
-    repository_id: str = Query(..., description="Id returned by /analyze."),
+    repository_id: str = Depends(require_repository),
 ) -> SecurityScanResponse | None:
     """The most recent scan, or null when the repository has never been scanned."""
     _require_record(repository_id)
@@ -151,7 +165,7 @@ async def latest(
 
 @router.get("/history", response_model=SecurityHistoryResponse)
 async def history(
-    repository_id: str = Query(..., description="Id returned by /analyze."),
+    repository_id: str = Depends(require_repository),
     limit: int = Query(20, ge=1, le=100),
 ) -> SecurityHistoryResponse:
     """Past scans, newest first - summary rows only, no findings."""

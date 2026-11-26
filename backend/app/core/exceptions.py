@@ -129,3 +129,29 @@ class RepositoryFilesMissingError(RepoSenseError):
 
     status_code = 410
     error_code = "repository_files_missing"
+
+
+class InvalidCredentialsError(RepoSenseError):
+    """Wrong email or password.
+
+    The message never says which of the two was wrong: telling an attacker
+    that an email exists turns a guess into a confirmed account.
+    """
+
+    status_code = 401
+
+
+class InvalidTokenError(RepoSenseError):
+    """Missing, malformed or expired sign-in token."""
+
+    status_code = 401
+
+
+class EmailAlreadyRegisteredError(RepoSenseError):
+    status_code = 409
+
+
+class ValidationError(RepoSenseError):
+    """A field the user can fix - a short password, a malformed email."""
+
+    status_code = 400

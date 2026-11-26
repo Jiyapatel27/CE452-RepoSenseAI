@@ -32,7 +32,7 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 -- Repositories that have been analysed. Mirrors what Step 8 could only
@@ -65,7 +65,11 @@ CREATE TABLE IF NOT EXISTS conversations (
     repository_id TEXT NOT NULL,
     title         TEXT NOT NULL,
     created_at    TEXT NOT NULL,
-    updated_at    TEXT NOT NULL
+    updated_at    TEXT NOT NULL,
+    -- Nullable: rows written before accounts existed have no owner until the
+    -- first account claims them. No foreign key, so deleting a user leaves the
+    -- thread rather than silently destroying chat history.
+    user_id       INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_conversations_repository
@@ -167,6 +171,33 @@ CREATE TABLE IF NOT EXISTS schema_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Accounts. The password column holds a PBKDF2 hash and its parameters; a
+-- plaintext password is never written anywhere, including the logs.
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name  TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    created_at    TEXT NOT NULL
+);
+
+-- Which repositories a user has imported.
+--
+-- A link table rather than a user_id column on `repositories`, because two
+-- users importing the same GitHub repository produce the same repository_id.
+-- One row per repository would force the second import to either fail or
+-- steal the first user's record; this way they each own their own link and
+-- share the indexed vectors underneath.
+CREATE TABLE IF NOT EXISTS user_repositories (
+    user_id       INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    repository_id TEXT    NOT NULL,
+    imported_at   TEXT    NOT NULL,
+    PRIMARY KEY (user_id, repository_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_repositories_user
+    ON user_repositories (user_id);
 """
 
 
@@ -247,12 +278,28 @@ def _migrate_security_tables(connection: sqlite3.Connection) -> None:
     connection.execute("DROP TABLE IF EXISTS security_scans")
 
 
+def _migrate_user_columns(connection: sqlite3.Connection) -> None:
+    """Add conversations.user_id, introduced with accounts in version 3.
+
+    ALTER TABLE ADD COLUMN, not a rebuild: conversations hold real chat
+    history that must survive. Existing rows get NULL, which `claim_orphans`
+    then assigns to the first account created.
+    """
+    columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(conversations)")
+    }
+    if columns and "user_id" not in columns:
+        logger.info("Adding conversations.user_id for schema version 3.")
+        connection.execute("ALTER TABLE conversations ADD COLUMN user_id INTEGER")
+
+
 def init_database() -> Path:
     """Create the schema if needed. Safe to call on every startup."""
     settings = get_settings()
     with connect() as connection:
         _migrate_security_tables(connection)
         connection.executescript(SCHEMA)
+        _migrate_user_columns(connection)
         connection.execute(
             "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)",
             ("schema_version", str(SCHEMA_VERSION)),

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 
+from app.api.deps import current_user
 from app.config import get_settings
+from app.db import users as users_db
 from app.models.schemas import EmbeddingInfoResponse
 from app.services.embedding_service import get_model_info
 
@@ -13,7 +15,9 @@ router = APIRouter(prefix="/api/embeddings", tags=["embeddings"])
 
 
 @router.get("/info", response_model=EmbeddingInfoResponse)
-async def embedding_info() -> EmbeddingInfoResponse:
+async def embedding_info(
+    user: users_db.User = Depends(current_user),
+) -> EmbeddingInfoResponse:
     """Report the embedding model in use.
 
     The first call loads the model (downloading it if needed), so it can take a

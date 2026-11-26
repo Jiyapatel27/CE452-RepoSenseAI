@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 
+from app.api.deps import current_user
 from app.core.exceptions import RepositoryNotFoundError
+from app.db import users as users_db
 from app.models.schemas import GenerateReadmeRequest, GenerateReadmeResponse
 from app.services.readme_service import generate_readme
 from app.services.repository_store import repository_store
@@ -18,7 +20,10 @@ router = APIRouter(prefix="/api/generate", tags=["generate"])
 
 
 @router.post("/readme", response_model=GenerateReadmeResponse)
-async def readme(payload: GenerateReadmeRequest) -> GenerateReadmeResponse:
+async def readme(
+    payload: GenerateReadmeRequest,
+    user: users_db.User = Depends(current_user),
+) -> GenerateReadmeResponse:
     """Draft a README.md for an analysed repository.
 
     Unlike /api/chat this does no vector search: a README describes the
@@ -26,6 +31,14 @@ async def readme(payload: GenerateReadmeRequest) -> GenerateReadmeResponse:
     approximately. The response carries the evidence the draft was built from,
     so the reader can judge it.
     """
+    if not await run_in_threadpool(
+        users_db.owns_repository, user.id, payload.repository_id
+    ):
+        raise RepositoryNotFoundError(
+            f"No analysed repository with id '{payload.repository_id}'.",
+            detail="Import it from Projects first.",
+        )
+
     record = repository_store.get(payload.repository_id)
     if record is None:
         raise RepositoryNotFoundError(

@@ -516,12 +516,15 @@ def start_conversation(
     *,
     top_k: int | None = None,
     languages: list[str] | None = None,
+    user_id: int | None = None,
 ) -> tuple[Conversation, RagAnswer, Message, Message]:
     """Create a thread titled after the first question, then answer in it."""
     if not question or not question.strip():
         raise InvalidSearchQueryError("Question must not be empty.")
 
-    conversation = create_conversation(repository_id, make_title(question))
+    conversation = create_conversation(
+        repository_id, make_title(question), user_id=user_id
+    )
 
     # The thread row is committed before the answer is attempted, so a failure
     # here (unindexed repository, Groq down) would otherwise strand an empty

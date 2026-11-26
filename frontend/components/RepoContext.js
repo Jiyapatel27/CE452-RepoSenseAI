@@ -14,7 +14,8 @@ import {
   useState,
 } from "react";
 
-import { getHealth } from "@/lib/api";
+import { useAuth } from "@/components/AuthContext";
+import { getRepositoryStatus } from "@/lib/api";
 
 const RepoContext = createContext({
   repositories: [],
@@ -38,27 +39,39 @@ export function shortName(repositoryId) {
 
 export function RepoProvider({ children }) {
   const params = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
   const [repositories, setRepositories] = useState([]);
   const [currentRepo, setCurrentRepoState] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Qdrant is the authority on what can actually be searched, so the list
-  // comes from there rather than from the in-memory store.
+  // From /api/repository/status, not /health: /health is public, so it
+  // deliberately no longer says which repositories exist. This one is scoped
+  // to the signed-in account by the backend.
   const loadRepositories = useCallback(async () => {
-    const health = await getHealth();
-    const entries = Object.entries(health?.qdrant?.repositories || {}).map(
-      ([id, chunks]) => ({ id, chunks })
-    );
+    const status = await getRepositoryStatus();
+    const entries = (status?.repositories || []).map((repo) => ({
+      id: repo.repository_id,
+      chunks: repo.total_chunks || 0,
+    }));
     setRepositories(entries);
     return entries;
   }, []);
 
   useEffect(() => {
-    // set-state-in-effect is a false positive here: loadRepositories awaits
-    // getHealth() before it touches state, so nothing is set synchronously
-    // while this effect runs. The rule simply cannot see past the call.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // No account means no token to call with, and nothing to show. This reset
+    // is synchronous on purpose: on sign-out the previous account's list must
+    // be gone before anything renders again, never one frame later.
+    if (!user) {
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setRepositories([]);
+      setCurrentRepoState(null);
+      setLoading(authLoading);
+      /* eslint-enable react-hooks/set-state-in-effect */
+      return;
+    }
+
+    setLoading(true);
     loadRepositories()
       .then((entries) => {
         // Precedence: ?repo= in the URL (a shared link), then the last choice,
@@ -82,10 +95,11 @@ export function RepoProvider({ children }) {
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-    // params is intentionally read once on mount - later navigation inside the
-    // app should not override a selection the user made in the sidebar.
+    // params is intentionally read once - later navigation inside the app
+    // should not override a selection the user made in the sidebar. It re-runs
+    // when the account changes, because the repository list changes with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user?.id, authLoading]);
 
   const setCurrentRepo = useCallback((id) => {
     setCurrentRepoState(id);

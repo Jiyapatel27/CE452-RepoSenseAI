@@ -18,12 +18,30 @@ function readError(status, data) {
   return `Request failed with status ${status}`;
 }
 
-async function request(path, { method = "GET", body } = {}) {
+// Held in a module variable so every call picks it up without each caller
+// having to pass it. AuthContext owns it; this module only reads it.
+let authToken = null;
+
+export function setAuthToken(token) {
+  authToken = token || null;
+}
+
+/** Called when the server rejects our token, so the UI can sign out. */
+let onUnauthorized = () => {};
+export function setUnauthorizedHandler(handler) {
+  onUnauthorized = handler || (() => {});
+}
+
+async function request(path, { method = "GET", body, skipAuth = false } = {}) {
+  const headers = {};
+  if (body) headers["Content-Type"] = "application/json";
+  if (authToken && !skipAuth) headers.Authorization = `Bearer ${authToken}`;
+
   let response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -37,9 +55,31 @@ async function request(path, { method = "GET", body } = {}) {
   if (response.status === 204) return null;
 
   const data = await response.json().catch(() => null);
+  if (response.status === 401 && !skipAuth) {
+    // An expired or revoked token. Tell the app to sign out rather than
+    // leaving the user clicking a UI where nothing will ever load.
+    onUnauthorized();
+  }
   if (!response.ok) throw new Error(readError(response.status, data));
   return data;
 }
+
+// ------------------------------------------------------------------ auth
+export const register = ({ email, password, displayName = "" }) =>
+  request("/api/auth/register", {
+    method: "POST",
+    body: { email, password, display_name: displayName },
+    skipAuth: true,
+  });
+
+export const login = ({ email, password }) =>
+  request("/api/auth/login", {
+    method: "POST",
+    body: { email, password },
+    skipAuth: true,
+  });
+
+export const getMe = () => request("/api/auth/me");
 
 // ---------------------------------------------------------------- system
 export const getHealth = () => request("/health");

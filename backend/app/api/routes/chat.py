@@ -5,9 +5,12 @@ from __future__ import annotations
 import logging
 import time
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 
+from app.api.deps import current_user
+from app.core.exceptions import RepositoryNotFoundError
+from app.db import users as users_db
 from app.models.schemas import ChatRequest, ChatResponse, ChatSource
 from app.services.rag_service import answer_question
 
@@ -17,7 +20,10 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(payload: ChatRequest) -> ChatResponse:
+async def chat(
+    payload: ChatRequest,
+    user: users_db.User = Depends(current_user),
+) -> ChatResponse:
     """Answer a question about a repository, grounded in its indexed code.
 
     Pipeline: question -> embedding -> Qdrant -> top-K chunks -> prompt -> Groq.
@@ -25,6 +31,14 @@ async def chat(payload: ChatRequest) -> ChatResponse:
     The response includes the context chunks that were used, so any claim in
     the answer can be checked against the code it came from.
     """
+    if not await run_in_threadpool(
+        users_db.owns_repository, user.id, payload.repository_id
+    ):
+        raise RepositoryNotFoundError(
+            f"No analysed repository with id '{payload.repository_id}'.",
+            detail="Import it from Projects first.",
+        )
+
     started = time.perf_counter()
     result = await run_in_threadpool(
         answer_question,

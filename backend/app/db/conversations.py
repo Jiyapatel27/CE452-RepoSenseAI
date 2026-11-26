@@ -71,16 +71,18 @@ def make_title(question: str) -> str:
 # ----------------------------------------------------------------------
 # Conversations
 # ----------------------------------------------------------------------
-def create_conversation(repository_id: str, title: str) -> Conversation:
+def create_conversation(
+    repository_id: str, title: str, user_id: int | None = None
+) -> Conversation:
     now = utc_now()
     conversation_id = str(uuid.uuid4())
 
     with connect() as connection:
         connection.execute(
             """INSERT INTO conversations
-                   (id, repository_id, title, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?)""",
-            (conversation_id, repository_id, title, now, now),
+                   (id, repository_id, title, created_at, updated_at, user_id)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (conversation_id, repository_id, title, now, now, user_id),
         )
 
     logger.info("Created conversation %s for %s", conversation_id, repository_id)
@@ -107,7 +109,11 @@ def _row_to_conversation(row: Any) -> Conversation:
 
 
 def list_conversations(
-    repository_id: str | None = None, *, limit: int = 100, offset: int = 0
+    repository_id: str | None = None,
+    *,
+    limit: int = 100,
+    offset: int = 0,
+    user_id: int | None = None,
 ) -> list[Conversation]:
     """Conversations, most recently updated first.
 
@@ -115,8 +121,17 @@ def list_conversations(
     joins rather than a follow-up query per conversation - the sidebar would
     otherwise fire N+1 queries every time it renders.
     """
-    where = "WHERE c.repository_id = ?" if repository_id else ""
-    params: list[Any] = [repository_id] if repository_id else []
+    # Built as a list so the two filters compose: the sidebar asks for one
+    # repository, and every caller is scoped to one account.
+    clauses: list[str] = []
+    params: list[Any] = []
+    if repository_id:
+        clauses.append("c.repository_id = ?")
+        params.append(repository_id)
+    if user_id is not None:
+        clauses.append("c.user_id = ?")
+        params.append(user_id)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
     query = f"""
         SELECT c.*,
@@ -330,3 +345,18 @@ def get_recent_turns(conversation_id: str, limit: int = 6) -> list[Message]:
     """
     messages = get_messages(conversation_id)
     return messages[-limit:]
+
+
+def owns_conversation(user_id: int, conversation_id: str) -> bool:
+    """Whether this account owns the thread.
+
+    Threads are addressed by an unguessable UUID, but a UUID is not an access
+    control: anyone who has ever seen one could keep reading it. This is the
+    check that makes it private.
+    """
+    with connect(readonly=True) as connection:
+        row = connection.execute(
+            "SELECT 1 FROM conversations WHERE id = ? AND user_id = ?",
+            (conversation_id, user_id),
+        ).fetchone()
+    return row is not None

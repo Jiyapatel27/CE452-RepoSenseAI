@@ -44,3 +44,9 @@ export function clearRepoCache(repositoryId) {
     if (existing.endsWith(suffix)) store.delete(existing);
   }
 }
+
+/** Drop everything. Called on sign-in and sign-out: cached results belong to
+ *  the account that fetched them, and must never survive into another one. */
+export function clearAllCaches() {
+  store.clear();
+}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { useAuth } from "@/components/AuthContext";
 import { shortName, useRepo } from "@/components/RepoContext";
 import { ThemeToggle } from "@/components/theme";
 import { getHealth } from "@/lib/api";
@@ -26,6 +27,7 @@ export default function Shell({ children }) {
   const [health, setHealth] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
   const { repositories, currentRepo, setCurrentRepo } = useRepo();
+  const { user, signOut } = useAuth();
 
   // Polled, not re-fetched on every navigation. This drives only the status
   // footer, and /health has to reach Qdrant - when Qdrant is down that call
@@ -153,6 +155,31 @@ export default function Shell({ children }) {
           <NavLink href="/settings" active={pathname.startsWith("/settings")} icon={IconCog}>
             Settings
           </NavLink>
+
+          {user && (
+            <div className="mt-1 flex items-center gap-2 rounded-xl px-3.5 py-2">
+              <div
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold uppercase text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200"
+                aria-hidden="true"
+              >
+                {(user.display_name || user.email).slice(0, 1)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  {user.display_name || user.email}
+                </div>
+                <div className="truncate text-[11px] text-slate-400 dark:text-slate-500">
+                  {user.email}
+                </div>
+              </div>
+              <button
+                onClick={signOut}
+                className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
+              >
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
 
         <HealthFooter health={health} />
@@ -223,8 +250,7 @@ function HealthFooter({ health }) {
 
       {ok && (
         <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-          {health.qdrant.points} vectors ·{" "}
-          {Object.keys(health.qdrant.repositories || {}).length} repos
+          {health.qdrant.points} vectors indexed
         </p>
       )}
     </div>

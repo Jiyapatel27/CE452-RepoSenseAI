@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes import (
     analytics,
+    auth,
     chat,
     conversations,
     embeddings,
@@ -120,6 +121,7 @@ async def reposense_error_handler(_: Request, exc: RepoSenseError) -> JSONRespon
     )
 
 
+app.include_router(auth.router)
 app.include_router(repository.router)
 app.include_router(embeddings.router)
 app.include_router(vectorstore.router)
@@ -165,7 +167,13 @@ async def health() -> dict[str, object]:
             "reachable": qdrant_up,
             "collection": settings.qdrant_collection,
             "points": collection_points,
-            "repositories": indexed_repositories,
+            # Deliberately NOT the per-repository breakdown. /health is
+            # unauthenticated, because the sign-in page has to be able to say
+            # "backend offline" before anyone has a token - so it must not
+            # name every repository every account has imported. The signed-in
+            # list comes from GET /api/repository/status instead.
+            "repositories": {},
+            "repositories_indexed": len(indexed_repositories),
         },
         "groq": {
             "configured": bool(settings.groq_api_key),

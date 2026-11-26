@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 
+from app.api.deps import current_user
 from app.config import get_settings
 from app.db import analytics
+from app.db import users as users_db
 from app.db.database import database_stats
 from app.models.schemas import AnalyticsOverviewResponse
 
@@ -58,6 +60,7 @@ async def overview(
     days: int = Query(30, ge=1, le=365, description="Days of activity history."),
     top_files: int = Query(10, ge=1, le=50),
     recent: int = Query(15, ge=1, le=100),
+    user: users_db.User = Depends(current_user),
 ) -> AnalyticsOverviewResponse:
     """Everything the dashboard needs, in one request.
 

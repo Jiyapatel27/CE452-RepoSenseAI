@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 
 from app.config import get_settings
@@ -41,6 +41,8 @@ from app.services.parser_service import (
     summarise_repository,
 )
 from app.services.repository_store import RepositoryRecord, repository_store
+from app.api.deps import current_user, require_repository
+from app.db import users as users_db
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +158,7 @@ def _chunk_and_index(
 @router.post("/analyze", response_model=AnalyzeRepositoryResponse)
 async def analyze_repository(
     payload: AnalyzeRepositoryRequest,
+    user: users_db.User = Depends(current_user),
 ) -> AnalyzeRepositoryResponse:
     """Validate the URL, clone the repository, and list its supported files."""
     settings = get_settings()
@@ -256,6 +259,9 @@ async def analyze_repository(
         record.indexed,
     )
 
+    # The account that imported it owns it from here on.
+    await run_in_threadpool(users_db.link_repository, user.id, record.repository_id)
+
     return AnalyzeRepositoryResponse(
         repository_id=record.repository_id,
         repository=record.repository,
@@ -343,12 +349,23 @@ async def repository_status(
     repository_id: str | None = Query(
         None, description="Omit to list every analysed repository."
     ),
+    user: users_db.User = Depends(current_user),
 ) -> RepositoryStatusListResponse:
-    """Report ingestion status for one repository, or for all of them."""
+    """Report ingestion status for one repository, or for all of them.
+
+    Scoped to the signed-in account. The store is shared across accounts, so
+    without the filter this would list every repository anyone had imported.
+    """
+    owned = await run_in_threadpool(users_db.owned_repository_ids, user.id)
     if repository_id:
+        if repository_id not in owned:
+            raise RepositoryNotFoundError(
+                f"No analysed repository with id '{repository_id}'.",
+                detail="Import it from Projects first.",
+            )
         records = [_require_record(repository_id)]
     else:
-        records = repository_store.list_all()
+        records = [r for r in repository_store.list_all() if r.repository_id in owned]
 
     return RepositoryStatusListResponse(
         count=len(records),
@@ -358,7 +375,7 @@ async def repository_status(
 
 @router.get("/files", response_model=RepositoryFileListResponse)
 async def list_repository_files(
-    repository_id: str = Query(..., description="Id returned by /analyze."),
+    repository_id: str = Depends(require_repository),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
 ) -> RepositoryFileListResponse:
@@ -377,7 +394,7 @@ async def list_repository_files(
 
 @router.get("/chunks", response_model=ChunkListResponse)
 async def list_repository_chunks(
-    repository_id: str = Query(..., description="Id returned by /analyze."),
+    repository_id: str = Depends(require_repository),
     file_path: str | None = Query(
         None, description="Restrict to a single file's chunks."
     ),
@@ -448,7 +465,7 @@ async def list_repository_chunks(
 
 @router.get("/file", response_model=ParsedFileResponse)
 async def get_parsed_file(
-    repository_id: str = Query(..., description="Id returned by /analyze."),
+    repository_id: str = Depends(require_repository),
     file_path: str = Query(..., description="Path relative to the repository root."),
 ) -> ParsedFileResponse:
     """Return one file parsed into the Step 2 structure, including its content."""
