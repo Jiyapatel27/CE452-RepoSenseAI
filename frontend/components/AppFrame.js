@@ -21,15 +21,27 @@ export default function AppFrame({ children }) {
 
   if (isPublic) {
     return (
-      <div className="flex min-h-screen flex-col">
-        <header className="flex items-center justify-between px-5 py-5 sm:px-8">
-          <Link href="/login" className="whitespace-nowrap text-xl font-extrabold tracking-tight">
-            <span className="brand-gradient">RepoSense AI</span>
-          </Link>
+      <div className="relative flex min-h-screen flex-col">
+        {/* The toggle floats in the corner so it does not pull the brand off
+            centre - the brand belongs directly above the card, not beside it. */}
+        <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
           <ThemeToggle />
-        </header>
-        <main className="flex flex-1 items-start justify-center px-4 pb-16 pt-4 sm:items-center sm:pt-0">
-          <div className="w-full max-w-md">{children}</div>
+        </div>
+
+        <main className="flex flex-1 items-start justify-center px-4 pb-16 pt-12 sm:items-center sm:pt-0">
+          <div className="w-full max-w-md">
+            <div className="mb-7 text-center">
+              <Link href="/login" className="inline-block">
+                <span className="brand-gradient whitespace-nowrap text-4xl font-extrabold tracking-tight">
+                  RepoSense AI
+                </span>
+              </Link>
+              <div className="mt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                Repository understanding
+              </div>
+            </div>
+            {children}
+          </div>
         </main>
       </div>
     );
