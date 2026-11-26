@@ -15,23 +15,71 @@ import {
   SectionTitle,
   Spinner,
 } from "@/components/ui";
-import { generateReadme } from "@/lib/api";
+import {
+  generateReadme,
+  getRepositoryFile,
+  listRepositoryFiles,
+} from "@/lib/api";
+import { getCached, setCached } from "@/lib/cache";
+import { findReadme, gradeReadme } from "@/lib/risk";
+
+/**
+ * Grade the README already in the repository, using the same function the
+ * Risk Analysis page uses for its "README quality" check - so this page
+ * cannot disagree with that one about whether a README is adequate.
+ */
+async function loadReadmeGrade(repositoryId) {
+  const cached = getCached("readmeGrade", repositoryId);
+  if (cached) return cached;
+
+  const fileList = await listRepositoryFiles({ repositoryId, limit: 1000 });
+  const files = fileList.files || [];
+  const readmeFile = findReadme(files);
+  const content = readmeFile
+    ? await getRepositoryFile({
+        repositoryId,
+        filePath: readmeFile.file_path,
+      })
+        .then((parsed) => parsed.content)
+        .catch(() => "")
+    : "";
+
+  return setCached("readmeGrade", repositoryId, gradeReadme(readmeFile, content));
+}
 
 export default function ReadmePage() {
   const { currentRepo, loading: repoLoading } = useRepo();
 
   const [draft, setDraft] = useState(null);
+  const [grade, setGrade] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState("preview");
   const [copied, setCopied] = useState(false);
 
-  // A draft belongs to the repository it was generated from. Leaving it on
-  // screen after a switch would invite downloading the wrong project's README.
+  // A draft belongs to the repository it was generated from, so switching
+  // project must not leave the previous one on screen - that would invite
+  // downloading the wrong project's README. It is restored from the cache
+  // rather than discarded, though: generating takes ten seconds, and the user
+  // may simply have stepped over to another page and come back.
   useEffect(() => {
-    setDraft(null);
     setError("");
     setView("preview");
+    setDraft(getCached("readme", currentRepo));
+    setGrade(getCached("readmeGrade", currentRepo));
+
+    if (!currentRepo) return;
+    let cancelled = false;
+    loadReadmeGrade(currentRepo)
+      .then((result) => {
+        if (!cancelled) setGrade(result);
+      })
+      // Only drives an advisory notice, so a failure here stays silent rather
+      // than blocking the generator with an error the user cannot act on.
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [currentRepo]);
 
   async function run() {
@@ -40,7 +88,8 @@ export default function ReadmePage() {
     setError("");
     setDraft(null);
     try {
-      setDraft(await generateReadme({ repositoryId: currentRepo }));
+      const generated = await generateReadme({ repositoryId: currentRepo });
+      setDraft(setCached("readme", currentRepo, generated));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -113,6 +162,10 @@ export default function ReadmePage() {
       />
 
       {error && <ErrorNote onDismiss={() => setError("")}>{error}</ErrorNote>}
+
+      {!draft && !busy && grade?.level === "pass" && (
+        <AlreadyAdequate grade={grade} />
+      )}
 
       {!draft && !busy && <Intro onGenerate={run} disabled={!currentRepo} />}
 
@@ -203,6 +256,45 @@ function Tabs({ view, setView }) {
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * Shown when Risk Analysis already rates the existing README as passing.
+ *
+ * The point is to stop the user spending ten seconds and an LLM call
+ * replacing a README that is already fine. It states what the check actually
+ * covers, because passing it is not the same as being accurate or current -
+ * it only means the four structural things are present.
+ */
+function AlreadyAdequate({ grade }) {
+  return (
+    <Card className="mb-5 border-emerald-200 dark:border-emerald-500/30">
+      <div className="flex items-start gap-3">
+        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
+            This repository already has a README that passes the checks
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            {grade.headline} {grade.detail} You probably do not need a new one
+            — but you can still generate one below.
+          </p>
+          <p className="mt-2.5 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+            That check looks for a title, setup steps, usage and enough length.
+            It cannot tell whether any of it is still true, so generate a fresh
+            draft if the project has moved on since the README was written.{" "}
+            <Link
+              href="/risk"
+              className="font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+            >
+              See the checks
+            </Link>
+            .
+          </p>
+        </div>
+      </div>
+    </Card>
   );
 }
 

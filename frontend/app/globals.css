@@ -6,6 +6,12 @@
 
 /* ---------------------------------------------------------------- tokens */
 :root {
+  /* Native widgets - the <select> popup in the sidebar, scrollbars, focus
+     rings - are painted by the browser, not by our CSS. Without this they
+     stay in their light-mode skin whatever we set around them, which is why
+     the project dropdown opened as a white list on a dark sidebar. */
+  color-scheme: light;
+
   /* Light: tinted page plane so white cards read as raised surfaces. */
   --page-from: #e8edf7;
   --page-to: #eef0f8;
@@ -28,6 +34,8 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
+
   --page-from: #0b1220;
   --page-to: #0d1526;
   --page-accent: #111a2e;

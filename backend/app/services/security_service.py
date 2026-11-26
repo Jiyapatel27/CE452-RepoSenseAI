@@ -419,8 +419,33 @@ def find_semgrep() -> str | None:
     return shutil.which("semgrep")
 
 
-def semgrep_status() -> dict[str, object]:
+#: Cached answer from `semgrep --version`.
+#:
+#: Probing costs 7-10 seconds, because the executable is a Python entry point
+#: and the interpreter has to start and import Semgrep before it can print its
+#: own version. The Risk Analysis page asks on every visit, so that cost was
+#: being paid on every navigation to it. The installed version cannot change
+#: while this process is running, so it is worth asking exactly once.
+_SEMGREP_STATUS: dict[str, object] | None = None
+
+
+def semgrep_status(*, refresh: bool = False) -> dict[str, object]:
     """Whether a scan could run right now - for /health and the UI."""
+    global _SEMGREP_STATUS
+    if _SEMGREP_STATUS is not None and not refresh:
+        return _SEMGREP_STATUS
+
+    status = _probe_semgrep()
+    # Only a success is remembered. A "not installed" answer must stay cheap to
+    # re-ask, so that installing Semgrep while the server runs is picked up on
+    # the next request instead of needing a restart - and it is cheap, because
+    # a missing executable is a file-existence check with no subprocess.
+    if status.get("installed"):
+        _SEMGREP_STATUS = status
+    return status
+
+
+def _probe_semgrep() -> dict[str, object]:
     path = find_semgrep()
     if not path:
         return {"installed": False, "path": "", "version": ""}

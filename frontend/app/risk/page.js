@@ -22,6 +22,7 @@ import {
   getRepositoryFile,
   listRepositoryFiles,
 } from "@/lib/api";
+import { getCached, setCached } from "@/lib/cache";
 import { buildChecks, findReadme, scanForSecrets, summarise } from "@/lib/risk";
 
 const LEVELS = {
@@ -59,7 +60,21 @@ export default function RiskPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const run = useCallback(async (repositoryId) => {
+  // `force` is what the Re-run button passes. Without it an already-computed
+  // result is reused, because this page remounts on every visit and the whole
+  // analysis - four requests and a scan of 200 chunks - was being repeated
+  // each time the user came back to it.
+  const run = useCallback(async (repositoryId, { force = false } = {}) => {
+    if (!force) {
+      const cached = getCached("risk", repositoryId);
+      if (cached) {
+        setChecks(cached.checks);
+        setFileCount(cached.fileCount);
+        setError("");
+        return;
+      }
+    }
+
     setBusy(true);
     setError("");
     setChecks(null);
@@ -87,20 +102,24 @@ export default function RiskPage() {
 
       const chunks = chunkPage?.chunks || [];
 
+      const built = buildChecks({
+        files,
+        readmeFile,
+        readmeContent,
+        secrets: scanForSecrets(chunks),
+        scanned: chunks.length,
+        chunkTotal: chunkPage?.total ?? 0,
+        secretsScanned: Boolean(chunkPage),
+        indexedPoints: health?.qdrant?.repositories?.[repositoryId] ?? 0,
+        expectedChunks: chunkPage?.total ?? 0,
+      });
+
       setFileCount(files.length);
-      setChecks(
-        buildChecks({
-          files,
-          readmeFile,
-          readmeContent,
-          secrets: scanForSecrets(chunks),
-          scanned: chunks.length,
-          chunkTotal: chunkPage?.total ?? 0,
-          secretsScanned: Boolean(chunkPage),
-          indexedPoints: health?.qdrant?.repositories?.[repositoryId] ?? 0,
-          expectedChunks: chunkPage?.total ?? 0,
-        })
-      );
+      setChecks(built);
+      setCached("risk", repositoryId, {
+        checks: built,
+        fileCount: files.length,
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -137,7 +156,7 @@ export default function RiskPage() {
         actions={
           <Button
             variant="secondary"
-            onClick={() => currentRepo && run(currentRepo)}
+            onClick={() => currentRepo && run(currentRepo, { force: true })}
             disabled={busy || !currentRepo}
           >
             {busy ? "Checking…" : "Re-run checks"}

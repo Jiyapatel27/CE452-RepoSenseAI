@@ -27,11 +27,26 @@ export default function Shell({ children }) {
   const [navOpen, setNavOpen] = useState(false);
   const { repositories, currentRepo, setCurrentRepo } = useRepo();
 
+  // Polled, not re-fetched on every navigation. This drives only the status
+  // footer, and /health has to reach Qdrant - when Qdrant is down that call
+  // blocks for about four seconds on a connection timeout, which made every
+  // single page change feel broken. A timer also means a dependency going
+  // down is noticed while the user sits on one page, which the old version
+  // could not do.
   useEffect(() => {
-    getHealth()
-      .then(setHealth)
-      .catch((error) => setHealth({ unreachable: error.message }));
-  }, [pathname]);
+    let alive = true;
+    const poll = () =>
+      getHealth()
+        .then((result) => alive && setHealth(result))
+        .catch((error) => alive && setHealth({ unreachable: error.message }));
+
+    poll();
+    const timer = setInterval(poll, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   // A drawer left open across navigation would cover the page just requested.
   useEffect(() => setNavOpen(false), [pathname]);

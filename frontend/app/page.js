@@ -17,10 +17,11 @@ import {
   Stat,
 } from "@/components/ui";
 import { analyzeRepository, getHealth, getRepositoryStatus } from "@/lib/api";
+import { clearRepoCache } from "@/lib/cache";
 
 export default function ProjectsPage() {
   const router = useRouter();
-  const { currentRepo, setCurrentRepo } = useRepo();
+  const { currentRepo, setCurrentRepo, refresh } = useRepo();
 
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
@@ -69,7 +70,12 @@ export default function ProjectsPage() {
     try {
       const data = await analyzeRepository({ repositoryUrl: url, githubToken: token });
       setResult(data);
-      setCurrentRepo(data.repository_id);
+      // Re-analysing replaces the repository's files, chunks and vectors, so
+      // any health checks or README draft held for it describe the old copy.
+      clearRepoCache(data.repository_id);
+      // refresh, not setCurrentRepo: the sidebar needs an <option> for this
+      // repository before it can display it as the selection.
+      await refresh(data.repository_id);
       loadKnown();
     } catch (err) {
       setError(err.message);

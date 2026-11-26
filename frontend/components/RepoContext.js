@@ -6,7 +6,13 @@
 // Chat page and the Dashboard disagree about which repo was selected.
 
 import { useSearchParams } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 import { getHealth } from "@/lib/api";
 
@@ -14,6 +20,7 @@ const RepoContext = createContext({
   repositories: [],
   currentRepo: null,
   setCurrentRepo: () => {},
+  refresh: async () => {},
   loading: true,
   error: "",
 });
@@ -36,16 +43,24 @@ export function RepoProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    getHealth()
-      .then((health) => {
-        // Qdrant is the authority on what can actually be searched, so the
-        // list comes from there rather than from the in-memory store.
-        const entries = Object.entries(health?.qdrant?.repositories || {}).map(
-          ([id, chunks]) => ({ id, chunks })
-        );
-        setRepositories(entries);
+  // Qdrant is the authority on what can actually be searched, so the list
+  // comes from there rather than from the in-memory store.
+  const loadRepositories = useCallback(async () => {
+    const health = await getHealth();
+    const entries = Object.entries(health?.qdrant?.repositories || {}).map(
+      ([id, chunks]) => ({ id, chunks })
+    );
+    setRepositories(entries);
+    return entries;
+  }, []);
 
+  useEffect(() => {
+    // set-state-in-effect is a false positive here: loadRepositories awaits
+    // getHealth() before it touches state, so nothing is set synchronously
+    // while this effect runs. The rule simply cannot see past the call.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadRepositories()
+      .then((entries) => {
         // Precedence: ?repo= in the URL (a shared link), then the last choice,
         // then the biggest repository so a first visit is never empty.
         let saved = null;
@@ -72,18 +87,47 @@ export function RepoProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function setCurrentRepo(id) {
+  const setCurrentRepo = useCallback((id) => {
     setCurrentRepoState(id);
     try {
       localStorage.setItem(STORAGE_KEY, id);
     } catch {
       // Not remembered across visits; still correct for this one.
     }
-  }
+  }, []);
+
+  /**
+   * Re-read the repository list, then optionally select one of them.
+   *
+   * The sidebar renders one <option> per known repository, and that list was
+   * previously fetched once when the provider mounted. A repository analysed
+   * after that point had no <option> to match, so the <select> fell back to
+   * displaying a different entry and the sidebar went on naming the previous
+   * project until the page was reloaded by hand.
+   */
+  const refresh = useCallback(
+    async (selectId) => {
+      try {
+        await loadRepositories();
+      } catch {
+        // The list is a convenience. A failed refresh must not discard the
+        // selection the caller is making.
+      }
+      if (selectId) setCurrentRepo(selectId);
+    },
+    [loadRepositories, setCurrentRepo]
+  );
 
   return (
     <RepoContext.Provider
-      value={{ repositories, currentRepo, setCurrentRepo, loading, error }}
+      value={{
+        repositories,
+        currentRepo,
+        setCurrentRepo,
+        refresh,
+        loading,
+        error,
+      }}
     >
       {children}
     </RepoContext.Provider>

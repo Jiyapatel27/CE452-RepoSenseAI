@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Badge, Button, Card, ErrorNote, SectionTitle, Spinner } from "@/components/ui";
+import { getCached, setCached } from "@/lib/cache";
 import {
   getLatestSecurityScan,
   getSecurityHistory,
@@ -55,6 +56,7 @@ export default function SecurityScan({ repositoryId }) {
   const [scan, setScan] = useState(null);
   const [history, setHistory] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [category, setCategory] = useState("All");
   const [severity, setSeverity] = useState("All");
@@ -66,10 +68,18 @@ export default function SecurityScan({ repositoryId }) {
 
   const load = useCallback(async (id) => {
     setError("");
-    setScan(null);
-    setHistory([]);
     setCategory("All");
     setSeverity("All");
+
+    // Show the previous answer for this repository straight away. Without it
+    // the card fell back to "has not been scanned" while the request was in
+    // flight, which is a false statement, not a loading state.
+    const cached = getCached("security", id);
+    setScan(cached?.scan ?? null);
+    setHistory(cached?.history ?? []);
+    if (cached) return;
+
+    setLoading(true);
     try {
       const [latest, past] = await Promise.all([
         getLatestSecurityScan(id),
@@ -77,8 +87,11 @@ export default function SecurityScan({ repositoryId }) {
       ]);
       setScan(latest);
       setHistory(past?.scans || []);
+      setCached("security", id, { scan: latest, history: past?.scans || [] });
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -91,10 +104,14 @@ export default function SecurityScan({ repositoryId }) {
     setBusy(true);
     setError("");
     try {
-      setScan(await runSecurityScan({ repositoryId }));
+      const fresh = await runSecurityScan({ repositoryId });
+      setScan(fresh);
       setCategory("All");
       setSeverity("All");
-      setHistory((await getSecurityHistory(repositoryId).catch(() => null))?.scans || []);
+      const past =
+        (await getSecurityHistory(repositoryId).catch(() => null))?.scans || [];
+      setHistory(past);
+      setCached("security", repositoryId, { scan: fresh, history: past });
     } catch (err) {
       setError(err.message);
       // The backend records a failed scan, so the history should show it.
@@ -132,7 +149,11 @@ export default function SecurityScan({ repositoryId }) {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
-                  {scan ? headline(scan) : "This repository has not been scanned"}
+                  {scan
+                    ? headline(scan)
+                    : loading
+                      ? "Loading the last scan…"
+                      : "This repository has not been scanned"}
                 </h3>
                 <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400">
                   Semgrep searches the code for patterns associated with
@@ -208,6 +229,7 @@ export default function SecurityScan({ repositoryId }) {
             <>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Filter
+                  label="Category"
                   options={["All", ...activeCategories.map(([name]) => name)]}
                   counts={Object.fromEntries(activeCategories)}
                   total={findings.length}
@@ -216,6 +238,7 @@ export default function SecurityScan({ repositoryId }) {
                 />
                 <span className="mx-1 hidden h-4 w-px bg-slate-200 sm:block dark:bg-white/10" />
                 <Filter
+                  label="Severity"
                   options={["All", "high", "medium", "low"]}
                   counts={scan.severity_counts}
                   total={findings.length}
@@ -317,9 +340,14 @@ function headline(scan) {
   } to review`;
 }
 
-function Filter({ options, counts, total, value, onChange }) {
+function Filter({ label, options, counts, total, value, onChange }) {
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
+      {/* Both rows offer an "All", so without this the toolbar reads
+          "All 3 ... All 3" and neither one says what it clears. */}
+      <span className="mr-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        {label}
+      </span>
       {options.map((option) => {
         const count = option === "All" ? total : counts[option] ?? 0;
         const active = value === option;
